@@ -1,7 +1,8 @@
-"""Instagram/Facebook lidlari bilan gaplashilgan qo'ng'iroq audiolari — Telegram guruhiga (buyurtmachi so'rovi 2026-11-18).
+"""Instagram/Facebook lidlari bilan gaplashilgan qo'ng'iroq audiolari — Asoschiga (2026-11-18; 2026-11-30 gacha «Mardon aka ustoz Codialda» guruhiga borgan).
 
 Qabul telefonidagi suhbat yozuvi ERP'ga tushgach (`attach_recording`), agar shu raqam Instagram/Facebook lidlar navbatidagi (`crm.InboxLead`)
-lidniki bo'lsa va lid qo'ng'iroqdan oldin tushgan bo'lsa, bot yozuvni `IG_CALLS_CHAT_ID` guruhiga yuboradi. Izohda: lid kimligi, kurs, shu lid bilan
+lidniki bo'lsa va lid qo'ng'iroqdan oldin tushgan bo'lsa, bot yozuvni botga ulangan faol Asoschining shaxsiy chatiga yuboradi (o'chirish — `IG_CALLS_AUDIO=0`).
+Izohda: lid kimligi, kurs, shu lid bilan
 nechanchi bog'lanish, lid tushgan sana va vaqt, qo'ng'iroq vaqti va davomiyligi. Faqat gaplashilgan (davomiyligi > 0) qo'ng'iroqlar; har yozuv bir marta.
 `run_bot` har daqiqada `tick()` ni chaqiradi (yozuv Telegram'ga saytdan emas, bot jarayonidan ketadi — sayt kutib qolmaydi).
 """
@@ -14,8 +15,11 @@ from django.conf import settings
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
+from apps.accounts.models import User
+from apps.core.roles import RoleCode
 from apps.crm.models import InboxLead
 from apps.notifications import services as tg
+from apps.notifications.models import TelegramLink
 
 from .models import CallRecord
 from .rec_watch import shortfall
@@ -28,6 +32,12 @@ INCOMPLETE_WAIT = datetime.timedelta(minutes=30)  # yozuv suhbatdan qisqa: to'li
 COMPLETE_GAP = 15                                 # soniya: yozuv suhbatdan shundan ko'p qisqa bo'lmasa — to'liq (kiruvchida yozuv 1–10 s keyin boshlanadi)
 MIN_BYTES = 1024                          # bundan kichik fayl — ovozsiz sarlavha
 VOICE_EXT = (".ogg", ".opus", ".oga")
+
+
+def recipients():
+    """Yozuv boradigan chatlar: botga ulangan faol Asoschi(lar)."""
+    links = TelegramLink.objects.filter(chat_id__isnull=False, user__role__code=RoleCode.ASOSCHI, user__employment_status=User.Employment.ACTIVE)
+    return list(links.values_list("chat_id", flat=True))
 
 
 def _local(dt):
@@ -59,7 +69,7 @@ def caption(call, lead):
         f"📞 <b>Qo'ng'iroq:</b> {_local(call.started_at)} · {direction} · suhbat {call.duration // 60}:{call.duration % 60:02d}",
     ]
     rec = call.audio_duration or 0
-    if rec + shortfall(call.duration) < call.duration:  # yozuv uzilgan (Shizuku/karnay): guruh to'liq suhbat deb o'ylamasin
+    if rec + shortfall(call.duration) < call.duration:  # yozuv uzilgan (Shizuku/karnay): to'liq suhbat deb o'ylanmasin
         lines.append(f"⚠️ <b>Yozuv to'liq emas:</b> {rec // 60}:{rec % 60:02d} (suhbat {call.duration // 60}:{call.duration % 60:02d})")
     return "\n".join(lines)[:1024]
 
@@ -73,7 +83,7 @@ def _file_for(call):
 
 
 def send(call, lead, chat):
-    """Yozuvni guruhga yuboradi: OGG/Opus — ovozli xabar sifatida (shu yerning o'zida tinglanadi), boshqa turlar — audio fayl."""
+    """Yozuvni chatga yuboradi: OGG/Opus — ovozli xabar sifatida (shu yerning o'zida tinglanadi), boshqa turlar — audio fayl."""
     filename, data, ext = _file_for(call)
     cap = caption(call, lead)
     if f".{ext}" in VOICE_EXT:
@@ -82,9 +92,9 @@ def send(call, lead, chat):
 
 
 def tick(now=None, sender=None):
-    """Yuborilmagan yozuvlarni guruhga jo'natadi. Qaytaradi: yuborilganlar soni."""
-    chat = settings.IG_CALLS_CHAT_ID
-    if not chat:
+    """Yuborilmagan yozuvlarni Asoschiga jo'natadi. Qaytaradi: yuborilganlar soni. Asoschi botga ulanmagan bo'lsa yozuv navbatda qoladi (2 kun)."""
+    chats = recipients() if settings.IG_CALLS_AUDIO else []
+    if not chats:
         return 0
     now = now or timezone.now()
     sender = sender or send
@@ -108,11 +118,15 @@ def tick(now=None, sender=None):
         # band qilib olamiz (ikkinchi jarayon qayta yubormasin); xato bo'lsa qaytaramiz
         if not CallRecord.objects.filter(pk=call.pk, audio_tg_at__isnull=True).update(audio_tg_at=now):
             continue
-        try:
-            sender(call, lead, chat)
-            sent += 1
-        except Exception:  # noqa: BLE001 — Telegram vaqtincha ishlamasa, keyingi daqiqada qayta uriniladi
-            log.exception("Instagram lid audiosi guruhga yuborilmadi: %s", call.pk)
+        delivered = 0
+        for chat in chats:
+            try:
+                sender(call, lead, chat)
+                delivered += 1
+            except Exception:  # noqa: BLE001 — Telegram vaqtincha ishlamasa, keyingi daqiqada qayta uriniladi
+                log.exception("Instagram lid audiosi yuborilmadi: %s", call.pk)
+        if not delivered:  # hech kimga yetmadi — navbatga qaytaramiz
             CallRecord.objects.filter(pk=call.pk).update(audio_tg_at=None)
             break
+        sent += 1
     return sent

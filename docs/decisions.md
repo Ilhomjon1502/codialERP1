@@ -226,3 +226,9 @@
 - **Javoblar:** takliflar + bo'sh maydonda yashil tugma oxirgi raqamni yozadi; raqam sahifasida tarix va ERP kartasi; ERP ismlari ro'yxat va qidiruvda; «Javobsiz» filtri va yorug' ko'rinish.
 - **Server:** `POST /calls/names/` (ko'pi 300 raqam), `GET /calls/search/?q=` (kamida 3 belgi, ko'pi 20 natija), faqat qurilma filiali; qarz va izohlar ro'yxatda chiqmaydi (`apps/calls/people.py`).
 - **Ilova:** `phone/` Jetpack Compose'da qayta yozildi; SMS tugmasi telefonning SMS ilovasini ochadi. Ismlar telefonda saqlanadi (internet bo'lmasa ham ko'rinadi), 10 daqiqada yangilanadi.
+
+## 2026-11-30 — Suhbat audiolari guruh o'rniga Asoschiga
+
+- **Qaror (buyurtmachi):** Instagram/Facebook lidlari bilan suhbat audiolari «Mardon aka ustoz Codialda» guruhiga yuborilmasin, Asoschiga borsin.
+- **Amalda:** botga ulangan faol Asoschi(lar)ning shaxsiy chatiga; tanlov qoidalari o'zgarmadi (faqat IG/FB lidlari). Bu «Asoschiga botga faqat kunlik hisobot» qoidasidan (2026-10-25) istisno. `IG_CALLS_CHAT_ID` olib tashlandi, o'chirish `IG_CALLS_AUDIO=0`.
+- Guruhga 19:00 dagi Instagram lid hisoboti (`IG_REPORT_CHAT_ID`) avvalgidek boradi.

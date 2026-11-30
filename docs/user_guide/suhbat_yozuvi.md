@@ -37,9 +37,9 @@ Telefon yuborgan **har bir** yozuv serverda saqlanadi va shu yerda ko'rinadi —
 
 Moslash fayl nomidagi **yozuv boshlangan vaqt** bo'yicha (yozuvchi ilova uni yozadi): raqam ma'lum bo'lsa shu raqamning eng yaqin qo'ng'irog'iga; raqam yo'q (yashirin) kiruvchida javob berilgan kiruvchi qo'ng'iroqqa. Davomiylikka tayanilmaydi: jurnaldagi «suhbat» javobdan keyin hisoblanadi, yozuv esa jiringlashni ham o'z ichiga oladi.
 
-## Instagram/Facebook lidlari audiosi — Telegram guruhiga
+## Instagram/Facebook lidlari audiosi — Asoschiga
 
-Instagram yoki Facebook lidi (Instagram/sayt lidlari navbatidagi) bilan **gaplashilgan** qo'ng'iroq yozuvi ERP'ga tushgach, bot uni **«Mardon aka ustoz Codialda»** guruhiga yuboradi (ovozli xabar sifatida, shu yerning o'zida tinglanadi). Audio tagidagi izohda:
+Instagram yoki Facebook lidi (Instagram/sayt lidlari navbatidagi) bilan **gaplashilgan** qo'ng'iroq yozuvi ERP'ga tushgach, bot uni **Asoschiga** shaxsiy xabar qilib yuboradi (ovozli xabar sifatida, shu yerning o'zida tinglanadi; 2026-11-30 gacha «Mardon aka ustoz Codialda» guruhiga borgan). Audio tagidagi izohda:
 
 - 👤 **Kim** — lidning ismi va telefoni;
 - 📚 **Kurs**;
@@ -47,7 +47,7 @@ Instagram yoki Facebook lidi (Instagram/sayt lidlari navbatidagi) bilan **gaplas
 - 🆕 **Lid tushgan** sana va vaqt;
 - 📞 **Qo'ng'iroq** vaqti, yo'nalishi va suhbat davomiyligi.
 
-Qoidalar: faqat suhbat davomiyligi 0 dan katta qo'ng'iroqlar; lid qo'ng'irodan oldin tushgan bo'lishi kerak; har yozuv bir marta; yozuv yuklangach ~1 daqiqada yuboriladi. Sayt lidlari (Instagram/Facebook emas) va bazadagi oddiy lidlar guruhga bormaydi. Guruh manzili — `IG_CALLS_CHAT_ID` (`deploy/.env`; `0` — o'chiq). Kod: `apps/calls/ig_audio.py`, bot har daqiqada tekshiradi.
+Qoidalar: faqat suhbat davomiyligi 0 dan katta qo'ng'iroqlar; lid qo'ng'irodan oldin tushgan bo'lishi kerak; har yozuv bir marta; yozuv yuklangach ~1 daqiqada yuboriladi. Sayt lidlari (Instagram/Facebook emas) va bazadagi oddiy lidlar yuborilmaydi. Asoschi xodimlar botiga ulangan bo'lishi kerak; o'chirish — `IG_CALLS_AUDIO=0` (`deploy/.env`). Kod: `apps/calls/ig_audio.py`, bot har daqiqada tekshiradi.
 
 ## Yozuv uzilsa — avtomatik ogohlantirish (2026-11-20)
 

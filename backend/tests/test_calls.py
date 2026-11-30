@@ -337,14 +337,25 @@ def _ig_setup(api, paired, media, kind="Instagram", received_min=-30, name="r.m4
     return it
 
 
+@pytest.fixture
+def founder(make_user):
+    """Botga ulangan Asoschi — audio shu chatga boradi (2026-11-30)."""
+    from apps.notifications.models import TelegramLink
+
+    def connect(chat=-100777):
+        TelegramLink.objects.create(user=make_user("ASOSCHI"), chat_id=chat)
+
+    return connect
+
+
 def _ig_now():
     return datetime.datetime.fromtimestamp(T0 / 1000, tz=datetime.UTC) + datetime.timedelta(hours=1)
 
 
-def test_ig_audio_sent_once_with_caption(api, paired, media, settings):
+def test_ig_audio_sent_once_with_caption(api, paired, media, founder, settings):
     from apps.calls import ig_audio
 
-    settings.IG_CALLS_CHAT_ID = -100777
+    founder()
     _ig_setup(api, paired, media)
     # ilgari qo'ng'iroq: lid tushgandan keyin ikkita (biri javobsiz) — bu uchinchisi
     CallRecord.objects.update(audio_at=_ig_now() - datetime.timedelta(minutes=5))
@@ -358,10 +369,10 @@ def test_ig_audio_sent_once_with_caption(api, paired, media, settings):
     assert len(got) == 1
 
 
-def test_ig_audio_unrelated_recordings_do_not_block_queue(api, paired, media, settings):
+def test_ig_audio_unrelated_recordings_do_not_block_queue(api, paired, media, founder, settings):
     from apps.calls import ig_audio
 
-    settings.IG_CALLS_CHAT_ID = -100777
+    founder()
     _ig_setup(api, paired, media)
     mine = CallRecord.objects.get()
     CallRecord.objects.filter(pk=mine.pk).update(audio_at=_ig_now() - datetime.timedelta(minutes=5))
@@ -375,11 +386,11 @@ def test_ig_audio_unrelated_recordings_do_not_block_queue(api, paired, media, se
     assert got == [mine.pk]
 
 
-def test_ig_audio_counts_contacts_and_skips_other_leads(api, paired, media, settings):
+def test_ig_audio_counts_contacts_and_skips_other_leads(api, paired, media, founder, settings):
     from apps.calls import ig_audio
     from apps.crm import inbox
 
-    settings.IG_CALLS_CHAT_ID = -100777
+    founder()
     it = _ig_setup(api, paired, media, received_min=-30)
     c = CallRecord.objects.get()
     CallRecord.objects.update(audio_at=_ig_now() - datetime.timedelta(minutes=5))
@@ -396,10 +407,29 @@ def test_ig_audio_counts_contacts_and_skips_other_leads(api, paired, media, sett
     assert ig_audio.tick(_ig_now(), sender=lambda *a: pytest.fail("yuborilmasligi kerak")) == 0
 
 
-def test_ig_audio_retries_after_failure_and_waits_for_settle(api, paired, media, settings):
+def test_ig_audio_goes_only_to_active_linked_founder(api, paired, media, make_user):
+    from apps.accounts.models import User
+    from apps.calls import ig_audio
+    from apps.notifications.models import TelegramLink
+
+    _ig_setup(api, paired, media)
+    CallRecord.objects.update(audio_at=_ig_now() - datetime.timedelta(minutes=5))
+    TelegramLink.objects.create(user=make_user("BOSH_MENEJER"), chat_id=11)
+    gone = make_user("ASOSCHI")
+    User.objects.filter(pk=gone.pk).update(employment_status=User.Employment.LEFT)
+    TelegramLink.objects.create(user=gone, chat_id=12)
+    assert ig_audio.recipients() == []
+    assert ig_audio.tick(_ig_now(), sender=lambda *a: pytest.fail("asoschi ulanmagan")) == 0
+    assert CallRecord.objects.get().audio_tg_at is None  # navbatda qoladi
+    TelegramLink.objects.create(user=make_user("ASOSCHI"), chat_id=13)
+    got = []
+    assert ig_audio.tick(_ig_now(), sender=lambda c, lead, chat: got.append(chat)) == 1 and got == [13]
+
+
+def test_ig_audio_retries_after_failure_and_waits_for_settle(api, paired, media, founder, settings):
     from apps.calls import ig_audio
 
-    settings.IG_CALLS_CHAT_ID = -100777
+    founder()
     _ig_setup(api, paired, media)
     CallRecord.objects.update(audio_at=_ig_now() - datetime.timedelta(seconds=10))
     assert ig_audio.tick(_ig_now(), sender=lambda *a: pytest.fail("yuklangach 60 soniya kutiladi")) == 0
@@ -411,9 +441,9 @@ def test_ig_audio_retries_after_failure_and_waits_for_settle(api, paired, media,
     assert ig_audio.tick(_ig_now(), sender=boom) == 0
     assert CallRecord.objects.get().audio_tg_at is None  # qayta uriniladi
     assert ig_audio.tick(_ig_now(), sender=lambda *a: None) == 1
-    settings.IG_CALLS_CHAT_ID = 0
+    settings.IG_CALLS_AUDIO = False
     CallRecord.objects.update(audio_tg_at=None)
-    assert ig_audio.tick(_ig_now(), sender=lambda *a: pytest.fail("guruh o'chiq")) == 0
+    assert ig_audio.tick(_ig_now(), sender=lambda *a: pytest.fail("yuborish o'chirilgan")) == 0
 
 
 def test_ig_audio_send_uses_voice_for_ogg_and_multipart(api, paired, media, settings, monkeypatch):
@@ -610,11 +640,11 @@ def test_recordings_list_shows_one_row_per_file(api, paired, make_user, media):
     assert CallRecording.objects.count() == 4  # bazada hammasi saqlangan
 
 
-def test_ig_audio_caption_warns_when_recording_is_cut_short(api, paired, media, settings):
+def test_ig_audio_caption_warns_when_recording_is_cut_short(api, paired, media, founder, settings):
     """2026-11-22: 5:28 suhbat va 0:22 yozuv guruhga to'liq suhbat sifatida ketmasin — izohda ogohlantirish."""
     from apps.calls import ig_audio
 
-    settings.IG_CALLS_CHAT_ID = -100777
+    founder()
     _ig_setup(api, paired, media)
     c = CallRecord.objects.get()
     assert "to'liq emas" not in ig_audio.caption(c, ig_audio.find_inbox(c))
@@ -624,11 +654,11 @@ def test_ig_audio_caption_warns_when_recording_is_cut_short(api, paired, media, 
     assert "Yozuv to'liq emas" in text and "0:22" in text and "5:28" in text
 
 
-def test_ig_audio_waits_for_the_full_file_before_sending(api, paired, media, settings):
+def test_ig_audio_waits_for_the_full_file_before_sending(api, paired, media, founder, settings):
     """2026-11-24: 6 daqiqalik suhbat guruhga 2 daqiqalik oraliq nusxa bo'lib ketgan edi — to'liq fayl kelguncha kutiladi."""
     from apps.calls import ig_audio
 
-    settings.IG_CALLS_CHAT_ID = -100777
+    founder()
     _ig_setup(api, paired, media)
     started = datetime.datetime.fromtimestamp(T0 / 1000, tz=datetime.UTC)
     CallRecord.objects.update(duration=360, audio_duration=179, audio_at=started + datetime.timedelta(minutes=3))  # oraliq nusxa
@@ -640,10 +670,10 @@ def test_ig_audio_waits_for_the_full_file_before_sending(api, paired, media, set
     assert sent == [375]
 
 
-def test_ig_audio_sends_incomplete_file_after_waiting(api, paired, media, settings):
+def test_ig_audio_sends_incomplete_file_after_waiting(api, paired, media, founder, settings):
     from apps.calls import ig_audio
 
-    settings.IG_CALLS_CHAT_ID = -100777
+    founder()
     _ig_setup(api, paired, media)
     started = datetime.datetime.fromtimestamp(T0 / 1000, tz=datetime.UTC)
     CallRecord.objects.update(duration=360, audio_duration=22, audio_at=started + datetime.timedelta(minutes=1))
@@ -652,11 +682,11 @@ def test_ig_audio_sends_incomplete_file_after_waiting(api, paired, media, settin
     assert ig_audio.tick(late, sender=lambda *a: None) == 1
 
 
-def test_ig_audio_long_call_partial_snapshot_is_not_sent(api, paired, media, settings):
+def test_ig_audio_long_call_partial_snapshot_is_not_sent(api, paired, media, founder, settings):
     """1 soatlik suhbat: oxirgi oraliq nusxa suhbatdan 1,5 daqiqa qisqa bo'lsa ham to'liq hisoblanmaydi."""
     from apps.calls import ig_audio
 
-    settings.IG_CALLS_CHAT_ID = -100777
+    founder()
     _ig_setup(api, paired, media)
     started = datetime.datetime.fromtimestamp(T0 / 1000, tz=datetime.UTC)
     CallRecord.objects.update(duration=3600, audio_duration=3510, audio_at=started + datetime.timedelta(minutes=59))
