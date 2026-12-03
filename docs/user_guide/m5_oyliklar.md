@@ -6,7 +6,7 @@ Menyu → **Oyliklar**. Formula: **Jami = belgilangan + bonus + KPI (qo'lda) + u
 
 - Oyni tanlang → **Oylik belgilash**: xodim, yil, oy, belgilangan oylik, bonus, qo'lda KPI, jarima, izoh. Bir xodimga bir oyda bitta yozuv.
 - Ustoz va yordamchi KPI **davomatdan avtomatik** qo'shiladi (har bir dars qatoridagi KPI yig'indisi).
-- **O'tgan oydan nusxa** — o'tgan oydagi faol xodimlarning belgilangan oyligini shu oyga ko'chiradi (bonus, jarima — 0).
+- **O'tgan oydan nusxa** — o'tgan oydagi faol xodimlarning belgilangan oyligini shu oyga ko'chiradi (bonus, jarima — 0). Bosilganda qaysi oydan qaysi oyga ko'chishi ko'rsatilib, tasdiq so'raladi.
 - Ustunlar: Berildi (shu oy uchun berilgan pul), Avvalgi oydan (barcha oldingi oylar qoldig'i — yillar oralig'ida ham), Yakuniy balans.
 - **›** tugmasi — xodim balansi oynasi.
 

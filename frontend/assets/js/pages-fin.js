@@ -1058,7 +1058,11 @@
   A.act['sa-new'] = () => A.salaryForm(null, A.q('sal:month', A.ym(A.today())));
   A.act['sa-edit'] = (el) => A.salaryForm((salData.rows || []).find((s) => s.id === el.dataset.id));
   A.act['sa-copy'] = async (el) => {
-    const r = await A.http.post('/salary-assignments/copy/', { month: el.dataset.id });
+    // Bexos bosilmasin: qaysi oydan qaysi oyga nusxalanishi aytilib, tasdiq so'raladi
+    const ym = el.dataset.id;
+    const ok = await A.confirm(`<b>${A.ymLabel(A.addMonths(ym, -1))}</b> dagi belgilangan oyliklar <b>${A.ymLabel(ym)}</b> ga nusxalanadi.<br><small class="muted">Faqat «Belgilangan» summa ko'chadi (bonus va jarima — 0). Oyligi bor xodimlarga tegilmaydi.</small>`, 'Nusxalash');
+    if (!ok) return;
+    const r = await A.http.post('/salary-assignments/copy/', { month: ym });
     A.toast(r.created ? `${r.created} ta xodimga oylik nusxalandi (belgilangan summa)` : "Nusxalanadigan yangi yozuv yo'q");
     A.refresh();
   };
