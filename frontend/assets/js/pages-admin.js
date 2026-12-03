@@ -734,6 +734,7 @@
         ${unapproved.length && A.can('settings') ? `<div class="alert warn">${A.icon('alert')}<div><b>${A.ymLabel(ym)} uchun oydagi dars soni tasdiqlanmagan:</b> ${unapproved.map((p) => esc(p.name)).join(', ')}. <a href="#/settings?tab=freq">Tekshirish va tasdiqlash →</a></div></div>` : ''}
         ${(() => { const ts = A.S.taskSummary; return ts && ts.in_open ? `<div class="alert ${ts.in_overdue ? 'danger' : 'info'}">${A.icon('task')}<div><b>Sizda ${ts.in_open} ta ochiq topshiriq${ts.in_overdue ? `, ${ts.in_overdue} tasining muddati o'tgan` : ''}.</b> <a href="#/tasks">Topshiriqlarni ochish →</a></div></div>` : ''; })()}
         ${dash.work ? workHTML(dash.work, dash.inbox) : ''}
+        ${sm && (sm.makeups_open || []).length ? `<div class="alert warn">${A.icon('alert')}<div><b>Yetkazilgan darslar uchun so'rov yuboring:</b> ${sm.makeups_open.map((o) => `<a href="#" data-act="open-absent" data-id="${o.month}">${A.ymLabel(o.month)} — ${o.count} ta besabab dars</a>${o.deadline ? ` <b>(${A.fdate(o.deadline)} gacha)</b>` : ''}`).join(' · ')}. Darsni keyin o'tgan bo'lsangiz, «Kelmaganlar»da «Darsni yetkazdim» tugmasini bosing.</div></div>` : ''}
         ${isWorkRole() ? '' : `<div class="stats">
           ${dash.pays ? A.stat("Bugungi to'lovlar", A.money(Number(dash.pays.cash) + Number(dash.pays.noncash)), `Naqd: ${A.num(dash.pays.cash)} · Naqdsiz: ${A.num(dash.pays.noncash)}`, '', '#/payments') : ''}
           ${dash.pays ? A.stat('Shu oy tushum', A.money(dash.pays.month), A.ymLabel(A.ym(today)), '', '#/payments') : ''}

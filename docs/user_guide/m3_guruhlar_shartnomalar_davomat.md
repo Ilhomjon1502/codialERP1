@@ -49,6 +49,7 @@ Besabab (X) va sababli (0) qatorlar, oy bo'yicha. **Bog'lanish holati** shu yern
 ### Qoldirilgan darslar
 
 1. Ustoz «Kelmaganlar»dagi besabab qatorda **Darsni yetkazdim** ni bosadi, yetkazilgan sana va izohni yozadi.
+   **Muddat (2026-12-03 dan):** shu oy darslariga — istalgan kun; o'tgan oy darslariga — keyingi oyning **5-sanasigacha** (masalan, noyabr darslariga 5-dekabrgacha). Muddati o'tgan qatorda tugma o'rniga «so'rov muddati o'tgan» yoziladi. Ustozning bosh sahifasida so'rovsiz besabab darslar soni oy bo'yicha va oxirgi kun bilan chiqadi; bosilsa shu oy «Kelmaganlar» ro'yxati ochiladi.
 2. So'rov «Qoldirilgan darslar» tabiga tushadi. Bosh menejer, filial menejeri yoki administrator **Tasdiqlash** yoki **Rad etish** (sabab bilan) qiladi.
 3. Tasdiqlansa, davomat «Sababli»ga o'zgaradi va ustozga KPI yoziladi. Hammasi Audit tarixiga tushadi.
 

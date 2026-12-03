@@ -425,12 +425,46 @@ def set_contact(user, a, contact, comment=None):
 
 # ------------------------------------------------------------------ qoldirilgan darslar (9-bo'lim)
 
+MAKEUP_GRACE_DAY = 5  # buyurtmachi qarori 2026-12-03: o'tgan oy darslariga keyingi oyning 5-sanasigacha so'rov yuboriladi
+
+
+def makeup_window(on=None):
+    """«Darsni yetkazdim» so'rovi yuborsa bo'ladigan eng eski dars sanasi va o'tgan oy uchun oxirgi kun (yoki None).
+    Shu oy — har doim; o'tgan oy — keyingi oyning MAKEUP_GRACE_DAY-sanasigacha (shu kun ham)."""
+    on = on or today()
+    month_start = on.replace(day=1)
+    if on.day <= MAKEUP_GRACE_DAY:
+        prev_start = (month_start - datetime.timedelta(days=1)).replace(day=1)
+        return prev_start, month_start.replace(day=MAKEUP_GRACE_DAY)
+    return month_start, None
+
+
+def open_makeups(user, on=None):
+    """Ustoz uchun: so'rov yuborsa bo'ladigan, hali so'rovsiz besabab darslar — oylar bo'yicha [{month, count, deadline}]."""
+    on = on or today()
+    since, prev_deadline = makeup_window(on)
+    qs = (Attendance.objects.filter(teacher=user, status=calc.BESABAB, date__gte=since, date__lte=on)
+          .exclude(makeups__status__in=[MakeupRequest.Status.PENDING, MakeupRequest.Status.APPROVED]))
+    month_start = on.replace(day=1)
+    out = []
+    for start, deadline in ((since, prev_deadline), (month_start, None)) if prev_deadline else ((month_start, None),):
+        end = month_start if deadline else None
+        part = qs.filter(date__gte=start, **({"date__lt": end} if end else {}))
+        n = part.count()
+        if n:
+            out.append({"month": f"{start:%Y-%m}", "count": n, "deadline": deadline.isoformat() if deadline else None})
+    return out
+
+
 @transaction.atomic
 def request_makeup(user, a, makeup_date, comment):
     if role_code(user) not in TEACHERS or a.teacher_id != user.pk:
         raise PermissionDenied("So'rovni darsni o'tgan ustoz yuboradi")
     if a.status != calc.BESABAB:
         raise ValidationError({"detail": "Faqat besabab (X) qatorga so'rov yuboriladi"})
+    since, _ = makeup_window()
+    if a.date < since:
+        raise ValidationError({"detail": f"Bu dars uchun so'rov muddati o'tgan: o'tgan oy darslariga keyingi oyning {MAKEUP_GRACE_DAY}-sanasigacha so'rov yuboriladi"})
     if a.makeups.filter(status__in=[MakeupRequest.Status.PENDING, MakeupRequest.Status.APPROVED]).exists():
         raise ValidationError({"detail": "Bu dars uchun so'rov allaqachon yuborilgan"})
     if makeup_date < a.date:

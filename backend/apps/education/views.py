@@ -450,6 +450,7 @@ class AttendanceViewSet(AuditedModelViewSet):
             "absent": mine.filter(status=calc.BESABAB).count(),
             "no_freq": mine.filter(student_debt__isnull=True).count(),
             "makeups_pending": MakeupRequest.objects.filter(teacher=u, status=MakeupRequest.Status.PENDING).count(),
+            "makeups_open": services.open_makeups(u),  # so'rov yuborsa bo'ladigan besabab darslar (o'tgan oy — 5-sanagacha)
         })
 
 

@@ -471,6 +471,18 @@
   };
 
   /* ---- Kelmaganlar ---- */
+  /* «Darsni yetkazdim»: shu oy — har doim, o'tgan oy — keyingi oyning 5-sanasigacha (server ham tekshiradi: education.services.makeup_window) */
+  A.MAKEUP_GRACE_DAY = 5;
+  A.makeupSince = () => {
+    const t = A.today(), ym = A.ym(t);
+    return Number(t.slice(8, 10)) <= A.MAKEUP_GRACE_DAY ? A.addMonths(ym, -1) + '-01' : ym + '-01';
+  };
+  A.act['open-absent'] = (el) => {
+    A.ui.q['abs:month'] = el.dataset.id;
+    A.ui.q['abs:status'] = 'X';
+    A.ui.q['abs:page'] = 1;
+    location.hash = '#/attendance?tab=absent';
+  };
   function absentView(d) {
     const ym = A.q('abs:month', A.ym(A.today()));
     const only = A.q('abs:status', '');
@@ -480,7 +492,7 @@
         <select class="f-input" data-filter="abs:month">${A.monthOptions().map(([k, l]) => `<option value="${k}" ${k === ym ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <select class="f-input" data-filter="abs:status"><option value="">Besabab va sababli</option><option value="X" ${only === 'X' ? 'selected' : ''}>Faqat besabab (X)</option><option value="0" ${only === '0' ? 'selected' : ''}>Faqat sababli (0)</option></select>
       </div>
-      <p class="muted small">Bog'lanish holatini shu yerning o'zida o'zgartiring. "Gaplashildi" bo'lsa izoh majburiy. Besabab qatorda ustoz «Darsni yetkazdim» so'rovini yuborishi mumkin.</p>
+      <p class="muted small">Bog'lanish holatini shu yerning o'zida o'zgartiring. "Gaplashildi" bo'lsa izoh majburiy. Besabab qatorda ustoz «Darsni yetkazdim» so'rovini yuborishi mumkin: shu oy darslariga — istalgan kun, o'tgan oy darslariga — keyingi oyning ${A.MAKEUP_GRACE_DAY}-sanasigacha.</p>
       ${A.table(
         [
           { h: 'Sana', f: (a) => `${A.fdate(a.date)} <span class="muted small">${A.WD[A.isoWeekday(a.date)]}</span>` },
@@ -494,7 +506,8 @@
             f: (a) => {
               if (a.status !== 'X') return '';
               if (a.makeup && a.makeup !== 'Rad etildi') return A.badge(a.makeup === 'Tasdiqlandi' ? 'Yetkazildi' : "So'rov yuborilgan", 'blue');
-              return a.teacher === me && isTeacherSelf() ? `<button class="btn sm" data-act="makeup-new" data-id="${a.id}">Darsni yetkazdim</button>` : '';
+              if (!(a.teacher === me && isTeacherSelf())) return '';
+              return a.date >= A.makeupSince() ? `<button class="btn sm" data-act="makeup-new" data-id="${a.id}">Darsni yetkazdim</button>` : `<span class="muted small">so'rov muddati o'tgan</span>`;
             },
           },
         ],

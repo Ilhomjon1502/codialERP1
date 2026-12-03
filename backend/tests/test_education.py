@@ -327,6 +327,27 @@ def test_makeup_flow(api, make_user, world):
     assert fm.post(f"/api/v1/makeups/{mid}/reject/", {"reason": "x"}, format="json").status_code == 400
 
 
+def test_makeup_deadline_previous_month_until_5th(api, world):
+    from apps.education import services as edu
+
+    d = datetime.date
+    assert edu.makeup_window(d(2026, 12, 3)) == (d(2026, 11, 1), d(2026, 12, 5))  # noyabr darslari — 5-dekabrgacha
+    assert edu.makeup_window(d(2026, 12, 5)) == (d(2026, 11, 1), d(2026, 12, 5))
+    assert edu.makeup_window(d(2026, 12, 6)) == (d(2026, 12, 1), None)  # 6-dan boshlab faqat dekabr
+    assert edu.makeup_window(d(2027, 1, 2))[0] == d(2026, 12, 1)  # yil almashganda ham
+    w = world
+    t = api(w["teacher"])
+    take(t, w, [(w["contracts"][0], "X", "")])
+    a = Attendance.objects.get(contract=w["contracts"][0])
+    assert edu.open_makeups(w["teacher"]) == [{"month": f"{TODAY:%Y-%m}", "count": 1, "deadline": None}]
+    assert t.get("/api/v1/attendance/summary/").json()["makeups_open"][0]["count"] == 1
+    old = (PREV - datetime.timedelta(days=1)).replace(day=10)  # ikki oy oldingi dars — muddati o'tgan
+    Attendance.objects.filter(pk=a.pk).update(date=old)
+    r = t.post("/api/v1/makeups/", {"attendance": str(a.pk), "makeup_date": TODAY.isoformat(), "comment": "o'tdim"}, format="json")
+    assert r.status_code == 400 and "muddati o'tgan" in r.json()["detail"]
+    assert edu.open_makeups(w["teacher"]) == []
+
+
 def test_makeup_reject_needs_reason(api, make_user, world):
     w = world
     take(api(w["teacher"]), w, [(w["contracts"][0], "X", "")])
