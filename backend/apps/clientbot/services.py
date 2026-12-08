@@ -24,7 +24,7 @@ from .models import BotAccount, BotConfig, BotInvite, BotLink, ClientOutbox, Lea
 log = logging.getLogger(__name__)
 Role = BotInvite.Role
 
-MAX_ACCOUNTS_PER_INVITE = 3  # bir raqam: o'quvchi, ota, ona — uchtagacha Telegram akkaunt
+MAX_ACCOUNTS_PER_INVITE = 5  # bir raqamga beshtagacha Telegram akkaunt (o'quvchi, ota, ona, aka-uka…; buyurtmachi qarori 2026-12-08, avval 3)
 MAX_FAILS = 8  # soatiga noto'g'ri kod urinishi
 CODE_RE = re.compile(r"^[A-Z0-9]{8}$")
 CONTRACT_RE = re.compile(r"^(?:№|#|shartnoma\s*)?\s*(\d{1,7})$", re.I)  # «1234», «№1234», «shartnoma 1234»

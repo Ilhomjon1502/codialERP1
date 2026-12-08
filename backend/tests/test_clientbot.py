@@ -134,12 +134,12 @@ def test_wrong_codes_rate_limited(on, db):
     assert "tanlanmagan" not in say(701, "salom")[0].text and "8 belgili" in say(701, "salom")[0].text
 
 
-def test_invite_limited_to_three_accounts_and_stop(env, api, refs, on):  # noqa: F811
+def test_invite_limited_to_five_accounts_and_stop(env, api, refs, on):  # noqa: F811
     lead = make_lead(env, refs, api)
     inv = bot.invite_for(lead.student, "901233323")
-    for chat in (1, 2, 3):
+    for chat in (1, 2, 3, 4, 5):
         assert "ulandingiz" in say(chat, f"/start {inv.code}")[0].text
-    assert "cheklovga" in say(4, f"/start {inv.code}")[0].text
+    assert "cheklovga" in say(6, f"/start {inv.code}")[0].text
     assert "ulandingiz" in say(1, f"/start {inv.code}")[0].text  # mavjud akkaunt qayta ulana oladi
     assert "uzildi" in say(1, "/stop")[0].text
     assert not BotLink.objects.get(account__chat_id=1).is_active

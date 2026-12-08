@@ -93,12 +93,12 @@ def test_start_cancels_pending_verification(env, on):  # noqa: F811
 def test_deleted_contract_and_account_cap(env, on):  # noqa: F811
     st, c = prepare(env)
     inv = bot.invite_for(st, st.parent.phone)
-    for chat in (11, 12, 13):
+    for chat in (11, 12, 13, 16, 17):
         say(chat, str(c.number))
         assert "vasiysi" in say(chat, "6671")[0].text
     say(14, str(c.number))
-    assert "cheklovga" in say(14, "6671")[0].text  # bir raqamga ko'pi bilan 3 akkaunt
-    assert inv.links.count() == 3
+    assert "cheklovga" in say(14, "6671")[0].text  # bir raqamga ko'pi bilan 5 akkaunt
+    assert inv.links.count() == 5
     c.is_deleted = True
     c.save()
     assert "topilmadi" in say(15, str(c.number))[0].text
