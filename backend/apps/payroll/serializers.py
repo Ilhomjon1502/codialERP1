@@ -36,6 +36,8 @@ class SalaryAssignmentSerializer(serializers.ModelSerializer):
     year = serializers.IntegerField(min_value=2020, max_value=2100)
     tkpi = serializers.DecimalField(read_only=True, default=0, **Money)
     skpi = serializers.DecimalField(read_only=True, default=0, **Money)
+    akpi = serializers.DecimalField(read_only=True, default=0, **Money)
+    admin_kpi_on = serializers.BooleanField(required=False)
     total = serializers.DecimalField(read_only=True, default=0, **Money)
     given = serializers.DecimalField(read_only=True, default=0, **Money)
     carried = serializers.DecimalField(read_only=True, default=0, **Money)
@@ -44,7 +46,7 @@ class SalaryAssignmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = SalaryAssignment
         fields = ["id", "branch", "user", "year", "month", "fixed", "bonus", "kpi", "fine", "opening", "comment",
-                  "tkpi", "skpi", "total", "given", "carried", "final", "created_by", "created_at"]
+                  "admin_kpi_on", "tkpi", "skpi", "akpi", "total", "given", "carried", "final", "created_by", "created_at"]
         read_only_fields = ["branch", "created_by", "created_at"]
 
 

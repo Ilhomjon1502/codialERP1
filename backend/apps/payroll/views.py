@@ -14,7 +14,7 @@ from apps.education.serializers import AttendanceSerializer
 from apps.finance.services import month_bounds
 from apps.references.services import month_start
 
-from . import services
+from . import admin_kpi, services
 from .models import KPIRate, SalaryAssignment, SalaryPayout
 from .serializers import KPIRateSerializer, SalaryAssignmentSerializer, SalaryPayoutSerializer
 
@@ -56,7 +56,7 @@ class SalaryAssignmentViewSet(AuditedModelViewSet):
     section = "salaries"
     queryset = SalaryAssignment.objects.select_related("user")
     serializer_class = SalaryAssignmentSerializer
-    action_ops = {"balances": "v", "breakdown": "v", "copy": "a"}
+    action_ops = {"balances": "v", "breakdown": "v", "copy": "a", "admin_kpi_month": "v", "admin_kpi_rate": "e", "admin_kpi_exclude": "e"}
 
     def get_queryset(self):
         qs = services.scope(super().get_queryset(), self.request.user)
@@ -104,6 +104,36 @@ class SalaryAssignmentViewSet(AuditedModelViewSet):
         pays = SalaryPayout.objects.filter(branch=a.branch, user=a.user, year=a.year, month=a.month).order_by("date", "created_at")
         return Response({"assignment": self._out(a, many=False), "history": self._out(history),
                          "payouts": SalaryPayoutSerializer(pays, many=True, context=self.get_serializer_context()).data})
+
+    def _admin_kpi_branch(self, request):
+        """Administrator KPI'ni menejerlar va Administrator+Hisobchining o'zi ko'radi."""
+        if not (services.sees_all_pay(request.user) or admin_kpi.eligible(request.user)):
+            raise PermissionDenied(NO_PERMISSION)
+        return default_branch(request.user, request.query_params.get("branch") or request.data.get("branch"))
+
+    @action(detail=False, url_path="admin-kpi")
+    def admin_kpi_month(self, request):
+        """?month=YYYY-MM — stavka va shu oy voqealari (chiqarilganlari ham)."""
+        d = month_start(request.query_params.get("month"))
+        return Response(admin_kpi.month_report(self._admin_kpi_branch(request), d.year, d.month))
+
+    @action(detail=False, methods=["post"], url_path="admin-kpi-rate")
+    def admin_kpi_rate(self, request):
+        """{month, fixed, first_payment, instagram} — shu oydan amal qiladigan stavka."""
+        services.require_manager(request.user)
+        d = month_start(request.data.get("month"))
+        admin_kpi.save_rate(request.user, self._admin_kpi_branch(request), d, {k: request.data.get(k) for k in ("fixed", "first_payment", "instagram")})
+        return Response(admin_kpi.month_report(self._admin_kpi_branch(request), d.year, d.month))
+
+    @action(detail=False, methods=["post"], url_path="admin-kpi-exclude")
+    def admin_kpi_exclude(self, request):
+        """{month, kind, student, excluded, comment} — voqeani KPI'dan chiqarish yoki qaytarish."""
+        services.require_manager(request.user)
+        branch = self._admin_kpi_branch(request)
+        d = month_start(request.data.get("month"))
+        admin_kpi.set_excluded(request.user, branch, request.data.get("kind"), request.data.get("student"), bool(request.data.get("excluded")),
+                               str(request.data.get("comment") or ""))
+        return Response(admin_kpi.month_report(branch, d.year, d.month))
 
     @action(detail=False, methods=["post"])
     def copy(self, request):

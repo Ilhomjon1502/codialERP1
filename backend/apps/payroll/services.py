@@ -1,6 +1,7 @@
 """Oyliklar servislari (CLAUDE.md 7.2, 7.5, 8.4).
 
-total = fixed + bonus + kpi + teacher_kpi + supporter_kpi − fine   (jarima ayiriladi — AppSheet xatosi tuzatilgan)
+total = fixed + bonus + kpi + teacher_kpi + supporter_kpi + admin_kpi − fine   (jarima ayiriladi — AppSheet xatosi tuzatilgan)
+admin_kpi — Administrator+Hisobchi KPI'si (admin_kpi.py), faqat `admin_kpi_on` belgilangan oylarda
 carried(M) = Σ oldingi oylar (boshlang'ich qoldiq + total − berilgan) + shu oy boshlang'ich qoldig'i — yillar oralig'ida ham
 final(M) = carried(M) + total(M) − given(M)   (musbat — xodim haqdor, manfiy — ortiqcha olgan)
 """
@@ -24,6 +25,7 @@ from apps.education.models import Attendance
 from apps.finance import services as fin
 from apps.finance.models import MONEY_TYPES, CashMovement
 
+from . import admin_kpi
 from .models import KPIRate, SalaryAssignment, SalaryPayout
 
 ZERO = Decimal(0)
@@ -165,7 +167,7 @@ def compute(assignments):
         if (h.branch_id, h.user_id) in pairs:
             history[(h.branch_id, h.user_id)][ym_key(h.year, h.month)] = h
     kpis, pays = kpi_by_month(pairs), payouts_by_month(pairs)
-    results = {}
+    results, cache = {}, {}
     for pair in pairs:
         running = ZERO
         months = sorted(set(history[pair]) | set(pays[pair]))
@@ -176,10 +178,13 @@ def compute(assignments):
                 running -= given
                 continue
             tk, sk = kpis[pair].get(key, (ZERO, ZERO))
-            total = h.fixed + h.bonus + h.kpi + tk + sk - h.fine
+            ak = admin_kpi.amount(h.branch_id, h.year, h.month, cache) if h.admin_kpi_on else ZERO
+            if ak != h.admin_kpi:  # AI view'si uchun saqlangan nusxa
+                SalaryAssignment.objects.filter(pk=h.pk).update(admin_kpi=ak)
+            total = h.fixed + h.bonus + h.kpi + tk + sk + ak - h.fine
             carried = running + h.opening_balance
             final = carried + total - given
-            results[h.pk] = {"tkpi": tk, "skpi": sk, "total": total, "given": given, "carried": carried, "final": final}
+            results[h.pk] = {"tkpi": tk, "skpi": sk, "akpi": ak, "total": total, "given": given, "carried": carried, "final": final}
             running = final
     for a in assignments:
         for k, v in results.get(a.pk, {}).items():
@@ -215,6 +220,7 @@ def save_assignment(user, d, instance=None):
     if "opening_balance" in d and role_code(user) != RoleCode.ADMIN and d["opening_balance"] != getattr(instance, "opening_balance", ZERO):
         raise PermissionDenied("Boshlang'ich qoldiqni faqat Admin o'zgartiradi (AppSheet'dan import)")
     if instance is None:
+        d.setdefault("admin_kpi_on", admin_kpi.eligible(d["user"]))
         a = SalaryAssignment.objects.create(**d, created_by=user, updated_by=user)
         audit.log_create(user, a)
         return a
@@ -238,7 +244,10 @@ def copy_previous_month(user, branch, year, month):
     for s in SalaryAssignment.objects.filter(branch=branch, year=prev.year, month=prev.month).select_related("user"):
         if s.user_id in existing or s.user.employment_status != s.user.Employment.ACTIVE:
             continue
-        a = SalaryAssignment.objects.create(branch=branch, user=s.user, year=year, month=month, fixed=s.fixed, created_by=user, updated_by=user)
+        on = admin_kpi.eligible(s.user)
+        rate = admin_kpi.rate_for(branch.pk, year, month) if on else None  # Administrator+Hisobchi — belgilangan oylik stavkadan
+        a = SalaryAssignment.objects.create(branch=branch, user=s.user, year=year, month=month, fixed=rate.fixed if rate else s.fixed, admin_kpi_on=on,
+                                            created_by=user, updated_by=user)
         audit.log_create(user, a, detail=f"{prev:%m.%Y} dan nusxa")
         n += 1
     return n

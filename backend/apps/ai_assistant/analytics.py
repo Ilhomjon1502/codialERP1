@@ -309,15 +309,16 @@ LEFT JOIN finance_account acc ON acc.id = e.account_id
 LEFT JOIN accounts_user cu ON cu.id = e.cashier_id
 WHERE NOT e.is_deleted"""),
 
-        ("analytics_salaries", "Oylik belgilash: xodim × oy. total = fixed + bonus + kpi_manual + teacher_kpi + supporter_kpi − fine. Foydadan SUM(total) ayiriladi.", [
+        ("analytics_salaries", "Oylik belgilash: xodim × oy. total = fixed + bonus + kpi_manual + teacher_kpi + supporter_kpi + admin_kpi − fine. Foydadan SUM(total) ayiriladi.", [
             ("salary_id", "yozuv ID", False), ("branch", "filial", False), ("user_name", "xodim", False), ("role", "xodim roli", False),
             ("year", "yil", False), ("month", "oy", False), ("ym", "oy 'YYYY-MM'", False),
             ("fixed", "belgilangan oylik", False), ("bonus", "bonus", False), ("kpi_manual", "qo'lda kiritilgan KPI", False), ("fine", "jarima", False),
             ("teacher_kpi", "davomatdan hisoblangan ustoz KPI'si", False), ("supporter_kpi", "davomatdan hisoblangan yordamchi KPI'si", False),
+            ("admin_kpi", "Administrator+Hisobchi KPI'si (birinchi to'lov va Instagram shartnomalari)", False),
             ("given", "shu oy uchun berilgan pul", False), ("total", "hisoblangan oylik", False), ("month_balance", "total − given (musbat — xodimga qarzmiz)", False),
         ], f"""
-SELECT x.*, x.fixed + x.bonus + x.kpi_manual + x.teacher_kpi + x.supporter_kpi - x.fine AS total,
-  x.fixed + x.bonus + x.kpi_manual + x.teacher_kpi + x.supporter_kpi - x.fine - x.given AS month_balance
+SELECT x.*, x.fixed + x.bonus + x.kpi_manual + x.teacher_kpi + x.supporter_kpi + x.admin_kpi - x.fine AS total,
+  x.fixed + x.bonus + x.kpi_manual + x.teacher_kpi + x.supporter_kpi + x.admin_kpi - x.fine - x.given AS month_balance
 FROM (
   SELECT sa.id AS salary_id, b.name AS branch, u.full_name AS user_name, r.name AS role, sa.year, sa.month,
     CAST(sa.year AS VARCHAR) || '-' || CASE WHEN sa.month < 10 THEN '0' ELSE '' END || CAST(sa.month AS VARCHAR) AS ym,
@@ -326,6 +327,7 @@ FROM (
               AND {f['Y']('a.date')} = sa.year AND {f['M']('a.date')} = sa.month), 0) AS teacher_kpi,
     COALESCE((SELECT SUM(a.supporter_kpi) FROM education_attendance a WHERE NOT a.is_deleted AND a.supporter_id = sa.user_id AND a.branch_id = sa.branch_id
               AND {f['Y']('a.date')} = sa.year AND {f['M']('a.date')} = sa.month), 0) AS supporter_kpi,
+    COALESCE(sa.admin_kpi, 0) AS admin_kpi,
     COALESCE((SELECT SUM(p.amount) FROM payroll_salarypayout p WHERE NOT p.is_deleted AND p.user_id = sa.user_id AND p.branch_id = sa.branch_id
               AND p.year = sa.year AND p.month = sa.month), 0) AS given
   FROM payroll_salaryassignment sa

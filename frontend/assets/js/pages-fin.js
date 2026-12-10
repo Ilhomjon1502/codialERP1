@@ -930,7 +930,7 @@
       )}</section></div>`;
   }
 
-  /* ===================================================== Oyliklar (server API: /salary-assignments/, /salary-payouts/, /kpi-rates/, /kpi/) */
+  /* ===================================================== Oyliklar (server API: /salary-assignments/ (+ admin-kpi*), /salary-payouts/, /kpi-rates/, /kpi/) */
   let salData = {};
   const KPI_LEVELS = [
     { key: (e) => e.branch, label: (k) => A.branchName(k), hideSingle: true },
@@ -948,6 +948,7 @@
     return { levels: KPI_LEVELS, value: (l) => A.num(A.sum(l, (e) => Number(e.sum))), def: latest ? `${latest.branch}|${latest.ym.slice(0, 4)}|${latest.ym}` : '' };
   };
   const salTab = (q) => q.tab || (A.isManager() ? 'assign' : 'kpi');
+  const seesAdminKpi = () => A.isManager() || A.role() === 'ADMINISTRATOR_HISOBCHI';
 
   A.page('salaries', {
     title: 'Oyliklar',
@@ -968,6 +969,8 @@
           const [g, role] = parts[4].split(':');
           salData.rows = await A.http.get(`/kpi/rows/?month=${parts[2]}&user=${parts[3]}&role=${role}&group=${g}`);
         }
+      } else if (tab === 'admin') {
+        salData.admin = await A.http.get(`/salary-assignments/admin-kpi/?month=${ym}`);
       } else if (tab === 'rates') {
         A.S.kpiRates = await A.http.get('/kpi-rates/');
         A.version++;
@@ -990,15 +993,17 @@
       const tabs = mgr || A.can('salaries', 'a')
         ? [['assign', 'Oylik belgilash'], ['kpi', 'Hisoblangan KPI'], ['rates', 'KPI stavkalari'], ['payout', 'Oylik berish'], ['balance', 'Xodim balansi']]
         : [['kpi', 'Mening KPI'], ['assign', 'Mening oyligim'], ['payout', 'Olganlarim']];
+      if (seesAdminKpi()) tabs.splice(2, 0, ['admin', 'Administrator KPI']);
       const ym = A.q('sal:month', A.ym(A.today()));
       const monthSel = `<div class="filters"><select class="f-input" data-filter="sal:month">${A.monthOptions().map(([k, l]) => `<option value="${k}" ${k === ym ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
       let body = '';
       if (tab === 'assign') body = monthSel + assignView(ym, salData.rows || []);
       else if (tab === 'kpi') body = kpiView(salData.entries || [], salData.rows);
+      else if (tab === 'admin') body = monthSel + adminKpiView(salData.admin);
       else if (tab === 'rates') body = ratesView();
       else if (tab === 'payout') body = payoutView(salData.payouts || []);
       else body = balanceView(salData.rows || []);
-      return `${A.head('Oyliklar', "Jami = belgilangan + bonus + KPI (qo'lda) + ustoz KPI + yordamchi KPI − jarima")}${A.tabs(tabs, tab, 'salaries')}${body}`;
+      return `${A.head('Oyliklar', "Jami = belgilangan + bonus + KPI (qo'lda) + ustoz KPI + yordamchi KPI + administrator KPI − jarima")}${A.tabs(tabs, tab, 'salaries')}${body}`;
     },
   });
   const canAssign = () => A.can('salaries', 'e') && A.isManager();
@@ -1013,6 +1018,7 @@
           { h: "KPI (qo'lda)", f: (s) => A.num(s.kpi), cls: 'num' },
           { h: 'Ustoz KPI', f: (s) => A.num(s.tkpi), cls: 'num' },
           { h: 'Yordamchi KPI', f: (s) => A.num(s.skpi), cls: 'num' },
+          { h: 'Admin KPI', f: (s) => (s.admin_kpi_on ? `<a href="#/salaries?tab=admin">${A.num(s.akpi)}</a>` : '<span class="muted">—</span>'), cls: 'num' },
           { h: 'Jarima', f: (s) => (Number(s.fine) ? `<span class="t-red">−${A.num(s.fine)}</span>` : '0'), cls: 'num' },
           { h: 'Jami', f: (s) => `<b>${A.num(s.total)}</b>`, cls: 'num', sum: (r) => A.num(A.sum(r, (s) => Number(s.total))) },
           { h: 'Berildi', f: (s) => A.num(s.given), cls: 'num', sum: (r) => A.num(A.sum(r, (s) => Number(s.given))) },
@@ -1025,13 +1031,75 @@
       )}
       <p class="muted small">«Avvalgi oydan» — barcha oldingi oylardagi (jami − berilgan) yig'indisi, yillar oralig'ida ham. Ustoz va yordamchi KPI davomatdan avtomatik. Jarima jamidan ayiriladi (AppSheet'da ayirilmagan edi).</p>`;
   }
+  const isAdminStaff = (id) => (A.get('users', id) || {}).role === 'ADMINISTRATOR_HISOBCHI';
+
+  /* ---- Administrator KPI: stavka va oy voqealari (har voqea har bir Administrator+Hisobchiga to'liq yoziladi) ---- */
+  function adminKpiView(d) {
+    if (!d || !d.rate) return `<div class="empty">Bu oy uchun Administrator KPI stavkasi yo'q.</div>${canAssign() ? A.btn('Stavka belgilash', 'ak-rate', { icon: 'plus' }) : ''}`;
+    const r = d.rate;
+    return `<div class="stats">
+        ${A.stat('Belgilangan oylik', A.num(r.fixed), `${A.ymLabel(r.effective_from)} dan`)}
+        ${A.stat(`Birinchi to'lov · ${A.num(r.first_payment)}`, `${d.counts.payment} ta`, 'lid talabasining ilk to\'lovi')}
+        ${A.stat(`Instagram shartnomasi · ${A.num(r.instagram)}`, `${d.counts.instagram} ta`, 'reklama lididan')}
+        ${A.stat('Har bir xodimga KPI', A.num(d.total), 'shu oy')}
+      </div>
+      ${canAssign() ? `<div class="row gap">${A.btn('Stavkani o\'zgartirish', 'ak-rate', { cls: 'ghost' })}</div>` : ''}
+      ${A.table(
+        [
+          { h: 'Sana', f: (e) => A.fdate(e.date) },
+          { h: 'Talaba', f: (e) => `<b>${esc(e.student_name)}</b>` },
+          { h: 'Sabab', f: (e) => `${A.badge(e.kind_label, e.kind === 'instagram' ? 'red' : 'green')}${e.excluded ? `<br><small class="muted">Chiqarilgan: ${esc(e.comment)}</small>` : ''}` },
+          { h: 'Summa', f: (e) => (e.excluded ? `<s class="muted">${A.num(e.amount)}</s>` : A.num(e.amount)), cls: 'num' },
+          { h: '', f: (e) => (canAssign() ? `<button class="btn sm ghost" data-act="${e.excluded ? 'ak-back' : 'ak-drop'}" data-id="${e.kind}~${e.student}">${e.excluded ? 'Qaytarish' : 'Chiqarish'}</button>` : '') },
+        ],
+        d.events,
+        { empty: 'Bu oyda hali KPI beradigan voqea yo\'q' },
+      )}
+      <p class="muted small">Har bir qator <b>har bir</b> Administrator+Hisobchiga to'liq yoziladi. AppSheet'dan ko'chgan eski o'quvchilar sanalmaydi. To'lov yoki shartnoma o'chirilsa, KPI o'zi kamayadi.</p>`;
+  }
+  const akMonth = () => A.q('sal:month', A.ym(A.today()));
+  const akExclude = async (el, excluded, comment) => {
+    const [kind, student] = el.dataset.id.split('~');
+    await A.http.post('/salary-assignments/admin-kpi-exclude/', { month: akMonth(), kind, student, excluded, comment });
+    A.toast(excluded ? 'KPI dan chiqarildi' : 'Qaytarildi');
+    A.refresh();
+  };
+  A.act['ak-drop'] = (el) => A.form({
+    title: "KPI dan chiqarish",
+    values: {},
+    fields: [{ name: 'comment', label: 'Sababi', type: 'textarea', required: true, placeholder: 'Masalan: qayta kelgan eski o\'quvchi' }],
+    submit: 'Chiqarish',
+    onSubmit: (x) => akExclude(el, true, x.comment),
+  });
+  A.act['ak-back'] = (el) => akExclude(el, false, '').catch((e) => A.toast(e.message || 'Xatolik', 'warn'));
+  A.act['ak-rate'] = () => {
+    const r = (salData.admin || {}).rate || { fixed: 1500000, first_payment: 20000, instagram: 15000 };
+    const now = A.ym(A.today());
+    A.form({
+      title: 'Administrator KPI stavkasi',
+      values: { month: akMonth() > now ? akMonth() : now, fixed: Number(r.fixed), first_payment: Number(r.first_payment), instagram: Number(r.instagram) },
+      fields: [
+        { name: 'note', type: 'note', text: () => 'Tanlangan oydan boshlab amal qiladi. O\'tgan oylar o\'zgarmaydi. Ochilgan oyliklardagi belgilangan summa o\'z holicha qoladi — kerak bo\'lsa «Oylik belgilash»da tahrirlang.' },
+        { name: 'month', label: 'Qaysi oydan', type: 'select', required: true, options: [0, 1, 2].map((i) => [A.addMonths(now, i), A.ymLabel(A.addMonths(now, i))]) },
+        { name: 'fixed', label: 'Belgilangan oylik', type: 'money', required: true },
+        { name: 'first_payment', label: "Birinchi to'lov uchun", type: 'money', half: true, required: true },
+        { name: 'instagram', label: 'Instagram shartnomasi uchun', type: 'money', half: true, required: true },
+      ],
+      async onSubmit(x) {
+        await A.http.post('/salary-assignments/admin-kpi-rate/', { month: x.month, fixed: Number(x.fixed) || 0, first_payment: Number(x.first_payment) || 0, instagram: Number(x.instagram) || 0 });
+        A.toast('Stavka saqlandi');
+        A.refresh();
+      },
+    });
+  };
+
   A.salaryForm = (s, ym) => {
     const B = s ? s.branch : A.branchIds()[0];
     const [y0, m0] = (ym || A.ym(A.today())).split('-').map(Number);
     const num = (v) => Number(v) || 0;
     A.form({
       title: s ? `Oylik: ${A.userName(s.user)} · ${A.MONTHS[s.month - 1]} ${s.year}` : 'Oylik belgilash',
-      values: s ? { ...s, month: String(s.month), fixed: num(s.fixed), bonus: num(s.bonus), kpi: num(s.kpi), fine: num(s.fine) } : { year: y0, month: String(m0), fixed: 0, bonus: 0, kpi: 0, fine: 0 },
+      values: s ? { ...s, month: String(s.month), fixed: num(s.fixed), bonus: num(s.bonus), kpi: num(s.kpi), fine: num(s.fine), akpi_on: s.admin_kpi_on ? '1' : '0' } : { year: y0, month: String(m0), fixed: 0, bonus: 0, kpi: 0, fine: 0, akpi_on: '1' },
       fields: [
         { name: 'user', label: 'Xodim', type: 'select', required: true, readonly: () => !!s, options: () => A.S.users.filter((u) => u.role !== 'ADMIN' && u.role !== 'ASOSCHI' && (u.status === 'Faol' || (s && u.id === s.user)) && (u.branches || []).includes(B)).map((u) => [u.id, `${u.full_name} · ${A.ROLES[u.role]}`]) },
         { name: 'year', label: 'Yil', type: 'number', required: true, half: true, show: (x) => x.user, readonly: () => !!s },
@@ -1040,14 +1108,16 @@
         { name: 'bonus', label: 'Bonus', type: 'money', half: true, show: (x) => x.month },
         { name: 'kpi', label: "KPI (qo'lda)", type: 'money', half: true, show: (x) => x.month },
         { name: 'fine', label: 'Jarima', type: 'money', half: true, show: (x) => x.month },
+        { name: 'akpi_on', label: 'Administrator KPI (1-to\'lov va Instagram shartnomalari)', type: 'seg', options: [['1', 'Hisoblansin'], ['0', 'Hisoblanmasin']], show: (x) => x.month && isAdminStaff(x.user) },
         {
-          name: 'auto', label: 'Avtomatik (davomatdan)', type: 'computed', show: (x) => x.month && x.user,
-          compute: (x) => (s ? `Ustoz KPI: <b>${A.num(s.tkpi)}</b> · Yordamchi KPI: <b>${A.num(s.skpi)}</b><br>Jami: <b>${A.money(num(x.fixed) + num(x.bonus) + num(x.kpi) + num(s.tkpi) + num(s.skpi) - num(x.fine))}</b>` : 'Ustoz va yordamchi KPI saqlangandan keyin davomatdan avtomatik qo\'shiladi'),
+          name: 'auto', label: 'Avtomatik', type: 'computed', show: (x) => x.month && x.user,
+          compute: (x) => (s ? `Ustoz KPI: <b>${A.num(s.tkpi)}</b> · Yordamchi KPI: <b>${A.num(s.skpi)}</b> · Administrator KPI: <b>${A.num(s.akpi)}</b><br>Jami: <b>${A.money(num(x.fixed) + num(x.bonus) + num(x.kpi) + num(s.tkpi) + num(s.skpi) + num(s.akpi) - num(x.fine))}</b>` : 'Ustoz, yordamchi va administrator KPI saqlangandan keyin avtomatik qo\'shiladi'),
         },
         { name: 'comment', label: 'Izoh', type: 'textarea', show: (x) => x.month },
       ],
       async onSubmit(x) {
         const rec = { fixed: num(x.fixed), bonus: num(x.bonus), kpi: num(x.kpi), fine: num(x.fine), comment: x.comment || '' };
+        if (isAdminStaff(x.user || (s && s.user))) rec.admin_kpi_on = x.akpi_on !== '0';
         if (s) await A.http.patch(`/salary-assignments/${s.id}/`, rec);
         else await A.http.post('/salary-assignments/', { ...rec, user: x.user, year: Number(x.year), month: Number(x.month) });
         A.toast('Saqlandi');
@@ -1321,6 +1391,7 @@
         ${line("KPI (qo'lda kiritilgan)", sa.kpi)}
         ${line('Ustoz KPI <small class="muted">(davomatdan)</small>', c.tkpi)}
         ${line('Yordamchi KPI <small class="muted">(davomatdan)</small>', c.skpi)}
+        ${sa.admin_kpi_on ? line('Administrator KPI <small class="muted">(1-to\'lov va Instagram)</small>', c.akpi) : ''}
         ${line('Jarima', sa.fine, { minus: true, cls: Number(sa.fine) ? 't-red' : '' })}
       </tbody><tfoot><tr><td><b>Jami hisoblangan</b></td><td class="num"><b>${A.num(c.total)}</b></td></tr></tfoot></table></div>
       ${sa.comment ? `<p class="muted small">Izoh: ${esc(sa.comment)}</p>` : ''}

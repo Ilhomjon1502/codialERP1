@@ -54,6 +54,9 @@ class SalaryAssignment(BaseModel):
     fine = models.DecimalField("Jarima", default=0, validators=[MinValueValidator(0)], **Money)
     opening_balance = models.DecimalField("Boshlang'ich qoldiq (AppSheet'dan)", default=0, **Money)
     comment = models.TextField("Izoh", blank=True)
+    admin_kpi_on = models.BooleanField("Administrator KPI hisoblansin", default=False)
+    # Hisoblangan Administrator KPI'ning saqlangan nusxasi (services.compute yangilaydi) — faqat AI view'si uchun
+    admin_kpi = models.DecimalField("Administrator KPI", default=0, **Money)
 
     class Meta:
         verbose_name = "Oylik belgilash"
@@ -92,3 +95,44 @@ class SalaryPayout(BaseModel):
 
     def __str__(self):
         return f"{self.user}: {self.amount:,.0f} ({self.month:02d}/{self.year})".replace(",", " ")
+
+
+class AdminKPIRate(BaseModel):
+    """Administrator+Hisobchi stavkasi (buyurtmachi, 2026-12-10): belgilangan oylik, lid talabasining birinchi to'lovi va Instagram/Facebook
+    lididan tuzilgan shartnoma uchun summa. Oy uchun shu oyda amalda bo'lgan oxirgi yozuv. Har voqea HAR BIR xodimga to'liq yoziladi."""
+
+    branch = models.ForeignKey("references.Branch", on_delete=models.PROTECT, related_name="admin_kpi_rates")
+    effective_from = models.DateField("Amal qilish oyi (1-kun)")
+    fixed = models.DecimalField("Belgilangan oylik", default=0, validators=[MinValueValidator(0)], **Money)
+    first_payment = models.DecimalField("Birinchi to'lov uchun", default=0, validators=[MinValueValidator(0)], **Money)
+    instagram = models.DecimalField("Instagram shartnomasi uchun", default=0, validators=[MinValueValidator(0)], **Money)
+
+    class Meta:
+        verbose_name = "Administrator KPI stavkasi"
+        verbose_name_plural = "Administrator KPI stavkalari"
+        ordering = ["-effective_from"]
+        constraints = [models.UniqueConstraint(fields=["branch", "effective_from"], condition=Q(is_deleted=False), name="uniq_admin_kpi_rate")]
+
+    def __str__(self):
+        return f"{self.effective_from:%Y-%m}: {self.fixed:,.0f} + {self.first_payment:,.0f} / {self.instagram:,.0f}".replace(",", " ")
+
+
+class AdminKPIExclusion(BaseModel):
+    """Menejer KPI'dan chiqarib tashlagan voqea (hamma xodimdan birdek ayiriladi)."""
+
+    class Kind(models.TextChoices):
+        PAYMENT = "payment", "Birinchi to'lov"
+        INSTAGRAM = "instagram", "Instagram shartnomasi"
+
+    branch = models.ForeignKey("references.Branch", on_delete=models.PROTECT, related_name="admin_kpi_exclusions")
+    kind = models.CharField("Turi", max_length=10, choices=Kind.choices)
+    student = models.ForeignKey("crm.Student", on_delete=models.PROTECT, related_name="admin_kpi_exclusions", verbose_name="Talaba")
+    comment = models.CharField("Sabab", max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "Administrator KPI'dan chiqarilgan"
+        verbose_name_plural = "Administrator KPI'dan chiqarilganlar"
+        constraints = [models.UniqueConstraint(fields=["branch", "kind", "student"], condition=Q(is_deleted=False), name="uniq_admin_kpi_exclusion")]
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.student}"

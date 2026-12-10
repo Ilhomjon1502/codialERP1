@@ -26,3 +26,6 @@ class Command(BaseCommand):
             total += n
             self.stdout.write(f"{branch}: {n} ta taklif")
         self.stdout.write(self.style.SUCCESS(f"{d:%Y-%m}: jami {total} ta taklif yaratildi"))
+        from apps.payroll import admin_kpi
+
+        self.stdout.write(f"Administrator+Hisobchi oyligi ochildi: {admin_kpi.ensure_month(d.year, d.month)} ta")
