@@ -34,3 +34,5 @@ Texnik: `apps/crm/inbox.py` (servis), `inbox_views.py` (API: `/inbox-leads/`, `s
 - **Yopilgan** tabida yopilish sababi boʻyicha filtr: «Sifatli» va «Sifatsiz» qatorlari, bir nechtasini birga tanlash mumkin; «Hammasi» filtrni tozalaydi.
   Soni 0 boʻlgan sabab koʻrinmaydi. **Sababi belgilanmagan** — sabab majburiy boʻlishidan oldin yopilgan eski lidlar.
 - Sonlar manba va qidiruv filtriga mos oʻzgaradi.
+- **Lidga qo'shilgan** tabida: **Shartnoma tuzilgan**, **To'lov qilgan**, **Shartnoma tuzilmagan** ro'yxatlari; har qatorda ham belgi ko'rinadi.
+  Faqat lid **tushgandan keyin** tuzilgan shartnoma va qilingan to'lov sanaladi (eski o'quvchining avvalgi shartnomasi reklama natijasi emas).

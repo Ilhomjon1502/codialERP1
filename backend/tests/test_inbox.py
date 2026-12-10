@@ -8,6 +8,7 @@ from apps.crm import inbox
 from apps.crm.models import InboxLead, Lead
 from apps.notifications import ig_leads, reminders
 from apps.notifications.models import Outbox, TelegramLink
+from tests.test_finance import fin  # noqa: F401 — fixture
 from tests.test_ig_leads import URL, row
 
 pytestmark = pytest.mark.django_db
@@ -213,3 +214,34 @@ def test_category_filter_and_counts(api, make_user, branch):
     assert names("status=rejected&outcome=spam,none") == ["Lid 4", "Lid 6", "Lid 7"]
     assert len(names("status=rejected")) == 4
     assert api(make_user("USTOZ")).get("/api/v1/inbox-leads/categories/").status_code == 403
+
+
+def test_linked_leads_contract_and_payment_filters(api, fin):  # noqa: F811
+    from apps.crm.models import Lead
+    from apps.finance.models import Payment
+    from apps.references.models import LeadSource
+
+    c = fin["contract"]
+    lead = Lead.objects.create(branch=fin["branch"], student=c.student, source=LeadSource.objects.create(name="Instagram"), course=c.course, status="5")
+
+    def linked(i, received, real_lead):
+        it, _ = inbox.add("Instagram", phone=f"90300000{i}", name=f"Lid {i}", external_id=f"l:deal{i}", received_at=received)
+        InboxLead.objects.filter(pk=it.pk).update(status="linked", lead=real_lead)
+
+    before, after = timezone.now() - datetime.timedelta(days=1), timezone.now() + datetime.timedelta(days=1)
+    linked(1, before, lead)  # shartnoma lid tushgandan keyin tuzilgan
+    linked(2, after, lead)  # eski o'quvchi: shartnoma lid tushishidan oldin — sanalmaydi
+    api_ = api(fin["boss"])
+
+    def names(code):
+        return sorted(r["name"] for r in api_.get(f"/api/v1/inbox-leads/?status=linked&outcome={code}").json()["results"])
+
+    assert names("contract") == ["Lid 1"] and names("no_contract") == ["Lid 2"] and names("paid") == []
+    Payment.objects.create(branch=fin["branch"], contract=c, group=c.group, number=901, date=timezone.localdate(), amount=0)  # faqat chegirma
+    assert names("paid") == []
+    Payment.objects.create(branch=fin["branch"], contract=c, group=c.group, number=902, date=timezone.localdate(), amount=600_000)
+    assert names("paid") == ["Lid 1"] and names("") == ["Lid 1", "Lid 2"]
+    d = api_.get("/api/v1/inbox-leads/categories/").json()
+    assert d["linked_total"] == 2 and {x["code"]: x["count"] for x in d["linked"]} == {"contract": 1, "paid": 1, "no_contract": 1}
+    flags = {r["name"]: (r["has_contract"], r["has_payment"]) for r in api_.get("/api/v1/inbox-leads/?status=linked").json()["results"]}
+    assert flags == {"Lid 1": (True, True), "Lid 2": (False, False)}

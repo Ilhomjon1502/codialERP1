@@ -8,7 +8,7 @@ va botdan eslatma boradi) yoki yopadi.
 import datetime
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
@@ -160,8 +160,34 @@ def filter_outcomes(qs, status, codes):
     return qs.filter(q)
 
 
+# «Lidga qo'shilgan» tabidagi filtrlar (shartnoma va to'lov)
+DEALS = [("contract", "Shartnoma tuzilgan", Q(has_contract=True)), ("paid", "To'lov qilgan", Q(has_payment=True)),
+         ("no_contract", "Shartnoma tuzilmagan", Q(has_contract=False))]
+
+
+def with_deal(qs):
+    """`has_contract` / `has_payment`: bog'langan lid talabasiga lid TUSHGANDAN KEYIN shartnoma tuzilganmi va pul to'laganmi.
+    Eski o'quvchining avvalgi shartnomasi reklama natijasi deb sanalmaydi; faqat chegirma yozuvi (summa 0) to'lov emas."""
+    from apps.education.models import Contract
+    from apps.finance.models import Payment
+
+    student = OuterRef("lead__student_id")
+    return qs.annotate(
+        has_contract=Exists(Contract.objects.filter(student_id=student, created_at__gte=OuterRef("received_at"))),
+        has_payment=Exists(Payment.objects.filter(contract__student_id=student, amount__gt=0, created_at__gte=OuterRef("received_at"))))
+
+
+def filter_deal(qs, codes):
+    """`qs` — `with_deal` qo'llangan. Bir nechta kod berilsa — hammasiga mos kelganlar."""
+    for code, _label, cond in DEALS:
+        if code in codes:
+            qs = qs.filter(cond)
+    return qs
+
+
 def categories(qs):
-    """Kategoriyalar soni: {callback: [{code, label, count}], rejected: [{code, label, group, count}]}. `qs` — manba va qidiruv filtrlari qo'llangan."""
+    """Kategoriyalar soni: {callback: [{code, label, count}], rejected: [{code, label, group, count}], linked: [{code, label, count}], linked_total}.
+    `qs` — manba va qidiruv filtrlari qo'llangan."""
     callback, rejected = InboxLead.Status.CALLBACK, InboxLead.Status.REJECTED
     rows = qs.filter(status__in=[callback, rejected]).order_by().values_list("status", "outcome").annotate(n=Count("id"))
     n = {(st, code): count for st, code, count in rows}
@@ -169,7 +195,10 @@ def categories(qs):
           for c in CALLBACK_ORDER]
     closed = [{"code": c, "label": outcomes.LABEL[c], "group": outcomes.GROUP[c], "count": n.get((rejected, c), 0)} for c in outcomes.CLOSE_OUTCOMES]
     closed.append({"code": NO_REASON, "label": "Sababi belgilanmagan", "group": outcomes.BAD, "count": n.get((rejected, ""), 0)})
-    return {"callback": cb, "rejected": closed}
+    linked = with_deal(qs.filter(status=InboxLead.Status.LINKED)).order_by()
+    deals = linked.aggregate(total=Count("pk"), **{code: Count("pk", filter=cond) for code, _label, cond in DEALS})
+    return {"callback": cb, "rejected": closed, "linked_total": deals["total"],
+            "linked": [{"code": code, "label": label, "count": deals[code]} for code, label, _cond in DEALS]}
 
 
 def summary(now=None):

@@ -16,16 +16,17 @@
   let sum = { new: 0, due: 0, callback: 0 };
   let cats = { callback: [], rejected: [] };
 
-  // Kategoriyalar: «Qayta aloqa» — alohida ro'yxatlar (bittasi tanlanadi), «Yopilgan» — filtr (bir nechtasi tanlanadi)
+  // Kategoriyalar: «Qayta aloqa» va «Lidga qo'shilgan» (shartnoma/to'lov) — alohida ro'yxatlar (bittasi tanlanadi), «Yopilgan» — filtr (bir nechtasi tanlanadi)
   const picked = (tab) => String(A.q(`${K}:cat-${tab}`, '')).split(',').filter(Boolean);
   const chip = (code, label, count, on) => `<button type="button" class="chip ${on ? 'on' : ''}" data-act="ib-cat" data-id="${code}" aria-pressed="${on}">${esc(label)} <span class="muted">${count}</span></button>`;
   const catBar = (tab) => {
-    if (tab !== 'callback' && tab !== 'rejected') return '';
+    if (tab === 'new') return '';
     const sel = picked(tab);
     const items = cats[tab] || [];
-    const all = chip('', 'Hammasi', items.reduce((s, c) => s + c.count, 0), !sel.length);
+    // «Lidga qo'shilgan» filtrlari bir-birini qoplaydi (to'lagan — shartnomasi ham bor), shuning uchun jami serverdan
+    const all = chip('', 'Hammasi', tab === 'linked' ? cats.linked_total : items.reduce((s, c) => s + c.count, 0), !sel.length);
     const one = (c) => chip(c.code, c.label, c.count, sel.includes(c.code));
-    if (tab === 'callback') return `<div class="chips" style="margin-bottom:12px">${all}${items.map(one).join('')}</div>`;
+    if (tab !== 'rejected') return `<div class="chips" style="margin-bottom:12px">${all}${items.map(one).join('')}</div>`;
     const line = (title, group) => {
       const rows = items.filter((c) => c.group === group && (c.count || sel.includes(c.code)));
       return rows.length ? `<div class="chips" style="align-items:center"><span class="muted small" style="min-width:64px">${title}</span>${rows.map(one).join('')}</div>` : '';
@@ -37,7 +38,7 @@
     const code = el.dataset.id;
     let sel = picked(tab);
     if (!code) sel = [];
-    else if (tab === 'callback') sel = [code];
+    else if (tab !== 'rejected') sel = [code];
     else sel = sel.includes(code) ? sel.filter((x) => x !== code) : [...sel, code];
     A.ui.q[`${K}:cat-${tab}`] = sel.join(',');
     A.ui.q[`${K}:page`] = 1;
@@ -51,7 +52,10 @@
       const late = o.callback_at && new Date(o.callback_at) <= new Date();
       return `${A.badge(late ? 'Vaqti keldi' : 'Qayta aloqa', late ? 'red' : 'blue')}${why}<br><small class="muted">${o.callback_at ? A.fdt(o.callback_at) : ''}</small>`;
     }
-    if (o.status === 'linked') return `${A.badge("Lidga qo'shildi", 'green')}<br><small class="muted">${esc(o.lead_name)}</small>`;
+    if (o.status === 'linked') {
+      const deal = `${o.has_contract ? A.badge('📄 Shartnoma', 'blue') : A.badge("Shartnoma yo'q", 'gray')} ${o.has_payment ? A.badge("💰 To'lov qilgan", 'green') : ''}`;
+      return `${A.badge("Lidga qo'shildi", 'green')}<br><small class="muted">${esc(o.lead_name)}</small><br>${deal}`;
+    }
     return `${A.badge('Yopildi', 'gray')}${why}`;
   };
   const knownCell = (o) => (o.known ? `<span class="t-red small">⚠️ Bazada bor: ${esc(o.known.name)}</span>` : '<span class="muted">—</span>');

@@ -35,11 +35,19 @@ class InboxSerializer(serializers.ModelSerializer):
     lead_name = serializers.SerializerMethodField()
     calls = serializers.SerializerMethodField()
     outcome_label = serializers.SerializerMethodField()
+    has_contract = serializers.SerializerMethodField()
+    has_payment = serializers.SerializerMethodField()
 
     class Meta:
         model = InboxLead
         fields = ["id", "kind", "name", "phone", "course_name", "info", "received_at", "status", "status_label", "outcome", "outcome_label", "callback_at", "lead", "lead_name",
-                  "notes", "known", "calls"]
+                  "notes", "known", "calls", "has_contract", "has_payment"]
+
+    def get_has_contract(self, o):
+        return bool(getattr(o, "has_contract", False))
+
+    def get_has_payment(self, o):
+        return bool(getattr(o, "has_payment", False))
 
     def get_outcome_label(self, o):
         """Faqat gaplashib tanlangan holat (yangi/bog'langan lidlarda bo'sh — ular holati yozuv holatidan ma'lum)."""
@@ -64,7 +72,7 @@ class InboxLeadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, Generic
     pagination_class = Pagination
 
     def get_queryset(self):
-        return InboxLead.objects.select_related("lead__student", "branch").prefetch_related("notes__created_by")
+        return inbox.with_deal(InboxLead.objects.select_related("lead__student", "branch").prefetch_related("notes__created_by"))
 
     def get_serializer_context(self):
         ctx = super().get_serializer_context()
@@ -96,6 +104,8 @@ class InboxLeadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, Generic
         codes = [c for c in str(p.get("outcome", "")).split(",") if c]
         if codes and st in (InboxLead.Status.CALLBACK, InboxLead.Status.REJECTED):
             qs = inbox.filter_outcomes(qs, st, codes)
+        elif codes and st == InboxLead.Status.LINKED:
+            qs = inbox.filter_deal(qs, codes)
         qs = qs.order_by("callback_at", "-received_at") if st == InboxLead.Status.CALLBACK else qs.order_by("-received_at")
         page = self.paginate_queryset(qs)
         self._prepare(page)
@@ -107,7 +117,7 @@ class InboxLeadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, Generic
 
     @action(detail=False, methods=["get"])
     def categories(self, request):
-        """«Qayta aloqa» va «Yopilgan» tablaridagi kategoriyalar soni."""
+        """«Qayta aloqa», «Lidga qo'shilgan» va «Yopilgan» tablaridagi kategoriyalar soni."""
         return Response(inbox.categories(self._search(InboxLead.objects.all(), request.query_params)))
 
     @action(detail=False, methods=["get"])
