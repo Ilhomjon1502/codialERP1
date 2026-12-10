@@ -177,3 +177,39 @@ def test_calls_list_marks_unknown_number_as_inbox_lead(api, make_user, branch):
     rows = {r["phone"]: r for r in api(u).get("/api/v1/calls/").json()["results"]}
     assert rows["901112233"]["inbox"]["kind"] == "Instagram" and rows["901112233"]["inbox"]["course"] == "Frontend"
     assert rows["905550000"]["inbox"] is None
+
+
+def test_category_filter_and_counts(api, make_user, branch):
+    u = make_user("ADMINISTRATOR_HISOBCHI")
+    c = api(u)
+    at = timezone.now() + datetime.timedelta(days=1)
+
+    def lead(i, **kw):
+        it, _ = inbox.add(kw.pop("kind", "Instagram"), phone=f"90100000{i}", name=f"Lid {i}", external_id=f"l:cat{i}")
+        InboxLead.objects.filter(pk=it.pk).update(**kw)
+
+    lead(1, status="callback", outcome="consult", callback_at=at)
+    lead(2, status="callback", outcome="unreachable", callback_at=at)
+    lead(3, status="callback", outcome="", callback_at=at)  # eski yozuv — Ajidaniya
+    lead(4, status="rejected", outcome="spam")
+    lead(5, status="rejected", outcome="bad")
+    lead(6, status="rejected", outcome="")  # sababi belgilanmagan
+    lead(7, status="rejected", outcome="spam", kind="Sayt")
+
+    d = c.get("/api/v1/inbox-leads/categories/").json()
+    assert [(x["code"], x["count"]) for x in d["callback"]] == [("consult", 1), ("unreachable", 1), ("hesitate", 1)]
+    closed = {x["code"]: (x["count"], x["group"]) for x in d["rejected"]}
+    assert closed["spam"] == (2, "sifatsiz") and closed["bad"][0] == 1 and closed["none"][0] == 1 and closed["schedule"] == (0, "sifatli")
+    only_ig = c.get("/api/v1/inbox-leads/categories/?kind=Instagram").json()
+    assert {x["code"]: x["count"] for x in only_ig["rejected"]}["spam"] == 1  # manba filtri sonlarga ham ta'sir qiladi
+
+    def names(query):
+        return sorted(r["name"] for r in c.get(f"/api/v1/inbox-leads/?{query}").json()["results"])
+
+    assert names("status=callback&outcome=consult") == ["Lid 1"]
+    assert names("status=callback&outcome=hesitate") == ["Lid 3"]
+    assert names("status=rejected&outcome=bad") == ["Lid 5"]  # sababsizlar «Sifatsiz lead»ga qo'shilmaydi
+    assert names("status=rejected&outcome=none") == ["Lid 6"]
+    assert names("status=rejected&outcome=spam,none") == ["Lid 4", "Lid 6", "Lid 7"]
+    assert len(names("status=rejected")) == 4
+    assert api(make_user("USTOZ")).get("/api/v1/inbox-leads/categories/").status_code == 403

@@ -27,3 +27,10 @@ Kim ko'radi: **Bosh menejer, Admin, Administrator+Hisobchi** (menyu «Instagram/
   Brauzerdan to'g'ridan-to'g'ri chaqirmang (kalit ochiladi) — sayt serveri (masalan Vercel funksiyasi) orqali yuboring.
 
 Texnik: `apps/crm/inbox.py` (servis), `inbox_views.py` (API: `/inbox-leads/`, `summary`, `due`, `{id}/talk|link|reopen`), `reminders.inbox_callbacks`, front-end `pages-inbox.js`.
+
+## Kategoriyalar (2026-12-10)
+
+- **Qayta aloqa** tabida uchta alohida roʻyxat: **Maslahat**, **Bog'lanib bo'lmadi**, **Ajidaniya** (va «Hammasi»). Bittasi tanlanadi.
+- **Yopilgan** tabida yopilish sababi boʻyicha filtr: «Sifatli» va «Sifatsiz» qatorlari, bir nechtasini birga tanlash mumkin; «Hammasi» filtrni tozalaydi.
+  Soni 0 boʻlgan sabab koʻrinmaydi. **Sababi belgilanmagan** — sabab majburiy boʻlishidan oldin yopilgan eski lidlar.
+- Sonlar manba va qidiruv filtriga mos oʻzgaradi.

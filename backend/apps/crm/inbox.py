@@ -8,7 +8,7 @@ va botdan eslatma boradi) yoki yopadi.
 import datetime
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
@@ -145,6 +145,31 @@ def known_map(phones):
             if p in phones:
                 out[p] = {"name": st.full_name, "lead": str(lead.pk) if lead else None}
     return out
+
+
+NO_REASON = "none"  # sababi tanlanmagan eski yopilgan lidlar (filtrda alohida kategoriya)
+CALLBACK_ORDER = ["consult", "unreachable", "hesitate"]  # «Qayta aloqa» ichidagi alohida ro'yxatlar tartibi
+
+
+def filter_outcomes(qs, status, codes):
+    """Kategoriya bo'yicha filtr («Qayta aloqa» va «Yopilgan» tablari). Holati tanlanmagan eski yozuvlar: qayta aloqada — Ajidaniya
+    (hisobotdagidek), yopilganda — `NO_REASON`."""
+    q = Q(outcome__in=[c for c in codes if c != NO_REASON])
+    if (status == InboxLead.Status.CALLBACK and "hesitate" in codes) or (status == InboxLead.Status.REJECTED and NO_REASON in codes):
+        q |= Q(outcome="")
+    return qs.filter(q)
+
+
+def categories(qs):
+    """Kategoriyalar soni: {callback: [{code, label, count}], rejected: [{code, label, group, count}]}. `qs` — manba va qidiruv filtrlari qo'llangan."""
+    callback, rejected = InboxLead.Status.CALLBACK, InboxLead.Status.REJECTED
+    rows = qs.filter(status__in=[callback, rejected]).order_by().values_list("status", "outcome").annotate(n=Count("id"))
+    n = {(st, code): count for st, code, count in rows}
+    cb = [{"code": c, "label": outcomes.LABEL[c], "count": n.get((callback, c), 0) + (n.get((callback, ""), 0) if c == "hesitate" else 0)}
+          for c in CALLBACK_ORDER]
+    closed = [{"code": c, "label": outcomes.LABEL[c], "group": outcomes.GROUP[c], "count": n.get((rejected, c), 0)} for c in outcomes.CLOSE_OUTCOMES]
+    closed.append({"code": NO_REASON, "label": "Sababi belgilanmagan", "group": outcomes.BAD, "count": n.get((rejected, ""), 0)})
+    return {"callback": cb, "rejected": closed}
 
 
 def summary(now=None):

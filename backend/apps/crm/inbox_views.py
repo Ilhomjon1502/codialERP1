@@ -76,6 +76,15 @@ class InboxLeadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, Generic
         self._known = inbox.known_map({o.phone for o in rows})
         self._calls = inbox.calls_map(rows)
 
+    @staticmethod
+    def _search(qs, p):
+        """Manba va qidiruv filtri (ro'yxat va kategoriya sonlari uchun bir xil)."""
+        if p.get("kind"):
+            qs = qs.filter(kind=p["kind"])
+        for word in str(p.get("search", "")).split():
+            qs = qs.filter(Q(name__icontains=word) | Q(phone__contains=word) | Q(course_name__icontains=word))
+        return qs
+
     def list(self, request, *args, **kwargs):
         p, qs = request.query_params, self.get_queryset()
         st = p.get("status") or "open"
@@ -83,10 +92,10 @@ class InboxLeadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, Generic
             qs = qs.filter(status__in=[InboxLead.Status.NEW, InboxLead.Status.CALLBACK])
         elif st != "all":
             qs = qs.filter(status=st)
-        if p.get("kind"):
-            qs = qs.filter(kind=p["kind"])
-        for word in str(p.get("search", "")).split():
-            qs = qs.filter(Q(name__icontains=word) | Q(phone__contains=word) | Q(course_name__icontains=word))
+        qs = self._search(qs, p)
+        codes = [c for c in str(p.get("outcome", "")).split(",") if c]
+        if codes and st in (InboxLead.Status.CALLBACK, InboxLead.Status.REJECTED):
+            qs = inbox.filter_outcomes(qs, st, codes)
         qs = qs.order_by("callback_at", "-received_at") if st == InboxLead.Status.CALLBACK else qs.order_by("-received_at")
         page = self.paginate_queryset(qs)
         self._prepare(page)
@@ -95,6 +104,11 @@ class InboxLeadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, Generic
     @action(detail=False, methods=["get"])
     def summary(self, request):
         return Response(inbox.summary())
+
+    @action(detail=False, methods=["get"])
+    def categories(self, request):
+        """«Qayta aloqa» va «Yopilgan» tablaridagi kategoriyalar soni."""
+        return Response(inbox.categories(self._search(InboxLead.objects.all(), request.query_params)))
 
     @action(detail=False, methods=["get"])
     def due(self, request):

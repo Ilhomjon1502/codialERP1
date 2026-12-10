@@ -1,6 +1,6 @@
 /* Codial ERP — Instagram/sayt lidlari (2026-11-10): reklamadan va saytdan tushgan «xom» lidlar navbati. Haqiqiy lid emas — statistika va marketolog
    KPI'siga kirmaydi. Administrator+Hisobchi (va Bosh menejer) gaplashadi: haqiqiy lidga qo'shadi, qayta aloqa vaqtini belgilaydi yoki yopadi.
-   Server: /inbox-leads/ (+ summary, due, {id}/talk, {id}/link, {id}/reopen). Bosh sahifadagi «Bugungi ish» ham shu amallarni ishlatadi. */
+   Server: /inbox-leads/ (+ summary, categories, due, {id}/talk, {id}/link, {id}/reopen). Bosh sahifadagi «Bugungi ish» ham shu amallarni ishlatadi. */
 (function (A) {
   const esc = A.esc;
   const K = 'inbox';
@@ -14,6 +14,35 @@
 
   let list = { results: [], count: 0 };
   let sum = { new: 0, due: 0, callback: 0 };
+  let cats = { callback: [], rejected: [] };
+
+  // Kategoriyalar: «Qayta aloqa» — alohida ro'yxatlar (bittasi tanlanadi), «Yopilgan» — filtr (bir nechtasi tanlanadi)
+  const picked = (tab) => String(A.q(`${K}:cat-${tab}`, '')).split(',').filter(Boolean);
+  const chip = (code, label, count, on) => `<button type="button" class="chip ${on ? 'on' : ''}" data-act="ib-cat" data-id="${code}" aria-pressed="${on}">${esc(label)} <span class="muted">${count}</span></button>`;
+  const catBar = (tab) => {
+    if (tab !== 'callback' && tab !== 'rejected') return '';
+    const sel = picked(tab);
+    const items = cats[tab] || [];
+    const all = chip('', 'Hammasi', items.reduce((s, c) => s + c.count, 0), !sel.length);
+    const one = (c) => chip(c.code, c.label, c.count, sel.includes(c.code));
+    if (tab === 'callback') return `<div class="chips" style="margin-bottom:12px">${all}${items.map(one).join('')}</div>`;
+    const line = (title, group) => {
+      const rows = items.filter((c) => c.group === group && (c.count || sel.includes(c.code)));
+      return rows.length ? `<div class="chips" style="align-items:center"><span class="muted small" style="min-width:64px">${title}</span>${rows.map(one).join('')}</div>` : '';
+    };
+    return `<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"><div class="chips">${all}</div>${line('Sifatli', 'sifatli')}${line('Sifatsiz', 'sifatsiz')}</div>`;
+  };
+  A.act['ib-cat'] = (el) => {
+    const tab = A.current.query.tab;
+    const code = el.dataset.id;
+    let sel = picked(tab);
+    if (!code) sel = [];
+    else if (tab === 'callback') sel = [code];
+    else sel = sel.includes(code) ? sel.filter((x) => x !== code) : [...sel, code];
+    A.ui.q[`${K}:cat-${tab}`] = sel.join(',');
+    A.ui.q[`${K}:page`] = 1;
+    A.refresh();
+  };
 
   const statusCell = (o) => {
     if (o.status === 'new') return A.badge('Yangi', 'orange');
@@ -66,7 +95,10 @@
       const qs = new URLSearchParams({ page: A.q(`${K}:page`, 1), status: tab });
       if (A.q(`${K}:search`, '')) qs.set('search', A.q(`${K}:search`));
       if (A.q(`${K}:kind`, '')) qs.set('kind', A.q(`${K}:kind`));
-      [list, sum] = await Promise.all([A.http.get('/inbox-leads/?' + qs), A.http.get('/inbox-leads/summary/')]);
+      if (picked(tab).length) qs.set('outcome', picked(tab).join(','));
+      const base = new URLSearchParams();
+      for (const k of ['search', 'kind']) if (qs.get(k)) base.set(k, qs.get(k));
+      [list, sum, cats] = await Promise.all([A.http.get('/inbox-leads/?' + qs), A.http.get('/inbox-leads/summary/'), A.http.get('/inbox-leads/categories/?' + base)]);
     },
     render(p, q) {
       if (!A.canInbox()) return A.head("Ruxsat yo'q") + `<div class="empty">Bu bo'lim faqat Bosh menejer va Administrator+Hisobchi uchun.</div>`;
@@ -87,7 +119,7 @@
       ];
       return `${A.head('Instagram/sayt lidlari', "Reklama va saytdan tushgan lidlar. Bular haqiqiy lid emas — statistika va marketolog KPI'siga kirmaydi; gaplashib bo'lgach «Lidga qo'shish» bosiladi.")}
         ${sum.due ? `<div class="alert warn">${A.icon('alert')}<div><b>${sum.due} ta lidning qayta aloqa vaqti kelgan.</b> <a href="#/inbox?tab=callback">Ko'rish →</a></div></div>` : ''}
-        ${A.tabs(tabs, tab, 'inbox')}${filters}
+        ${A.tabs(tabs, tab, 'inbox')}${filters}${catBar(tab)}
         ${A.table(cols, list.results, { empty: "Bu bo'limda lid yo'q ✨" })}${A.pager(K, list)}`;
     },
   });
