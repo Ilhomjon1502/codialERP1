@@ -3,7 +3,8 @@
 Qabul telefonida yozuvni Shizuku orqali ShizuCallRecorder yozadi; Shizuku vaqti-vaqti bilan o'chib qoladi va suhbat o'rtasida yozuv uziladi
 yoki fayl bo'sh chiqadi. Qizlar buni kech payqaydi — uzun suhbatlar yo'qoladi. Shuning uchun gaplashilgan qo'ng'iroqdan GRACE daqiqa o'tgach
 yozuv bo'lmasa, yoki u suhbatdan sezilarli qisqa bo'lsa, Administrator, Administrator+Hisobchi va Bosh menejerga xabar boradi.
-Telefon ilovasi (4.1 dan) Shizuku o'chganini o'zi ham xabar qiladi (`/calls/ping/?recorder=down`) — `recorder_down` shu zahoti ogohlantiradi.
+Telefon ilovasi (4.1 dan) yozuvchi o'chganini o'zi ham xabar qiladi (`/calls/ping/?recorder=down`) — `recorder_down` shu zahoti ogohlantiradi.
+6.0 dan telefon root qilingan bo'lsa yozuvchi root orqali ishlaydi (Shizuku shart emas) — matnlar ikkala holatni aytadi.
 `run_bot` har daqiqada `tick()` ni chaqiradi. Har qo'ng'iroq haqida bir marta (`CallRecord.rec_alert_at`); xabarlar orasida kamida COOLDOWN.
 """
 
@@ -67,8 +68,8 @@ def text(items):
     lines.append("")
     lines.append("🔈 Eng ko'p sabab: qo'ng'iroq paytida <b>karnay tugmasini bosish</b> (yoqish yoki o'chirish) — shunda yozuv uziladi. "
                  "Karnayni faqat qo'ng'iroq boshlanishidan oldin tanlang va gaplashish paytida tegmang.")
-    lines.append("Agar karnayga tegilmagan bo'lsa: qabul telefonida <b>Shizuku</b> ilovasini oching — «Shizuku is running» yozuvi bo'lishi kerak. O'chgan bo'lsa — "
-                 "«Start via Wireless debugging» (Simsiz nosozlikni tuzatish) orqali qayta ishga tushiring.")
+    lines.append("Agar karnayga tegilmagan bo'lsa: telefon root qilingan bo'lsa — Magisk → «Superuser»da Codial'ga ruxsat borligini tekshiring; "
+                 "root bo'lmasa <b>Shizuku</b> ilovasini oching («Shizuku is running» bo'lishi kerak), o'chgan bo'lsa «Start via Wireless debugging» orqali qayta yoqing.")
     return "\n".join(lines)
 
 
@@ -84,8 +85,8 @@ def recorder_down(now):
     for d in devices:
         since = timezone.localtime(d.recorder_down_at).strftime("%H:%M")
         msg = (f"🔴 <b>Yozuvchi o'chgan</b> — {escape(d.name)} ({since} dan). Hozir qo'ng'iroqlar <b>yozilmayapti</b>.\n\n"
-               "Telefonda <b>Shizuku</b> ilovasini oching va «Start via Wireless debugging» (Simsiz nosozlikni tuzatish) orqali ishga tushiring. "
-               "Wi-Fi yoqilgan bo'lishi kerak.")
+               "Telefondagi «Yozuv o'chgan!» bildirishnomasini bosing. Root qilingan telefonda — Magisk → «Superuser»da Codial'ga ruxsat bering; "
+               "root bo'lmasa — <b>Shizuku</b>'ni «Start via Wireless debugging» (Simsiz nosozlikni tuzatish) orqali ishga tushiring, Wi-Fi yoqiq bo'lsin.")
         notif.notify("rec_problem", msg, branch=d.branch, force=True, key=f"recdown:{d.pk}:{local:%Y%m%d%H}:{local.minute // 30}")
 
 

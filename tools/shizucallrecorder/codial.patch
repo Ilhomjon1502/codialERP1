@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 989f531..046e38a 100644
+index 989f531..34295c6 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -61,12 +61,12 @@ android {
@@ -13,11 +13,22 @@ index 989f531..046e38a 100644
          // Keep theses two values hard-coded here and update them per version. (To keep F-Droid compatibility since their parser is very basic)
 -        versionCode = 20
 -        versionName = "2.0.0"
-+        versionCode = 50
-+        versionName = "5.0-telefon"
++        versionCode = 60
++        versionName = "6.0-root"
      }
      signingConfigs {
          // Signing config for CI environments.
+@@ -199,6 +199,10 @@ dependencies {
+     implementation(libs.shizukuApi)
+     implementation(libs.shizukuProvider)
+ 
++    // Root (Magisk) — Codial 6.0: yozuvchi root jarayonida
++    implementation(libs.libsuCore)
++    implementation(libs.libsuService)
++
+     /*
+      * Local Hidden Stubs for Android Framework (IContentProvider, etc)
+      * This is a compile-time only dependency to satisfy the compiler for hidden Android framework types.
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
 index 18a8164..3a08218 100644
 --- a/app/src/main/AndroidManifest.xml
@@ -184,6 +195,226 @@ index 18a8164..3a08218 100644
          <provider
              android:name="rikka.shizuku.ShizukuProvider"
              android:authorities="${applicationId}.shizuku"
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/ShizuApplication.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/ShizuApplication.kt
+index 4ca8975..e366c78 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/ShizuApplication.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/ShizuApplication.kt
+@@ -19,6 +19,8 @@ class ShizuApplication : Application() {
+     override fun onCreate() {
+         super.onCreate()
+         AppLogger.init(applicationContext)
++        // Codial 6.0: root buyruqlari uchun umumiy sozlama (birinchi root chaqiruvidan oldin bo'lishi shart)
++        com.topjohnwu.superuser.Shell.setDefaultBuilder(com.topjohnwu.superuser.Shell.Builder.create().setTimeout(15))
+         // Sync configurations down to PackageManager mapping immediately on launch
+         CallDetectionOrchestrator(applicationContext).syncComponents()
+     }
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/integrations/root/RootConnectionManager.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/integrations/root/RootConnectionManager.kt
+new file mode 100644
+index 0000000..c2d2b74
+--- /dev/null
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/integrations/root/RootConnectionManager.kt
+@@ -0,0 +1,82 @@
++/*
++ * Codial (2026-12-08): ShizuCallRecorder yozuvchisi Shizuku o'rniga root (Magisk) orqali — libsu RootService.
++ * Shizuku bilan bir xil IShellService (AIDL) ishlatiladi: yozish kodi o'zgarmaydi, faqat uni ishga tushirish usuli boshqa.
++ * Root bo'lmasa (eski telefon) ilova avvalgidek Shizuku'dan foydalanadi.
++ * This file is part of a GPLv3 derivative of ShizuCallRecorder.
++ */
++
++package com.kitsumed.shizucallrecorder.integrations.root
++
++import android.content.ComponentName
++import android.content.Context
++import android.content.Intent
++import android.content.ServiceConnection
++import android.os.IBinder
++import com.kitsumed.shizucallrecorder.IShellService
++import com.kitsumed.shizucallrecorder.data.AppPreferences
++import com.kitsumed.shizucallrecorder.services.shell.ShellService
++import com.kitsumed.shizucallrecorder.utils.AppLogger
++import com.topjohnwu.superuser.Shell
++import com.topjohnwu.superuser.ipc.RootService
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.suspendCancellableCoroutine
++import kotlinx.coroutines.withContext
++import kotlin.coroutines.resume
++import kotlin.coroutines.resumeWithException
++
++/** Root jarayonida (uid 0) ishlaydigan yozuvchi xizmati. Root ovoz tizimining cheklovlaridan (ekran qulfi, fon) ozod. */
++class RootRecorderService : RootService() {
++    override fun onBind(intent: Intent): IBinder = ShellService()
++}
++
++class RootConnectionManager(private val context: Context, private val onBinderDied: () -> Unit = {}) {
++
++    companion object {
++        /** Root bormi va ilovaga ruxsat berilganmi. Birinchi chaqiruvda Magisk ruxsat so'raydi. Bloklaydi — asosiy oqimda chaqirmang. */
++        @JvmStatic
++        fun hasRoot(): Boolean = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
++
++        /** Bloklamaydigan tekshiruv: shu jarayonda root ruxsati allaqachon aniqlangan bo'lsa true. */
++        @JvmStatic
++        fun grantedCached(): Boolean = Shell.isAppGrantedRoot() == true
++    }
++
++    private val connections = mutableListOf<ServiceConnection>()
++
++    /** Yozuvchi xizmatiga ulanadi (kerak bo'lsa root jarayonini ishga tushiradi). */
++    suspend fun getShellService(): IShellService = withContext(Dispatchers.Main) {
++        suspendCancellableCoroutine { cont ->
++            val conn = object : ServiceConnection {
++                override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
++                    if (binder == null) {
++                        if (cont.isActive) cont.resumeWithException(IllegalStateException("Root xizmati bo'sh javob qaytardi"))
++                        return
++                    }
++                    val proxy = IShellService.Stub.asInterface(binder)
++                    runCatching { proxy.setLogCallback(AppLogger.callback, !AppPreferences(context).isDebugEnabled()) }
++                    AppLogger.i("Root yozuvchi xizmati ulandi")
++                    if (cont.isActive) cont.resume(proxy)
++                }
++
++                override fun onServiceDisconnected(name: ComponentName?) {
++                    synchronized(connections) { connections.remove(this) }
++                    AppLogger.w("Root yozuvchi xizmati uzildi")
++                    if (cont.isActive) cont.resumeWithException(IllegalStateException("Root yozuvchi xizmati uzildi")) else onBinderDied()
++                }
++            }
++            synchronized(connections) { connections.add(conn) }
++            try {
++                RootService.bind(Intent(context, RootRecorderService::class.java), conn)
++            } catch (e: Exception) {
++                synchronized(connections) { connections.remove(conn) }
++                if (cont.isActive) cont.resumeWithException(e)
++            }
++        }
++    }
++
++    /** Barcha ulanishlarni yopadi (root jarayoni oxirgi ulanish yopilganda o'zi tugaydi). Asosiy oqimdan chaqiring. */
++    fun unbind() {
++        val all = synchronized(connections) { connections.toList().also { connections.clear() } }
++        for (c in all) runCatching { RootService.unbind(c) }
++    }
++}
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/onboarding/OnboardingStatus.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/onboarding/OnboardingStatus.kt
+index bc76306..e3ed26b 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/onboarding/OnboardingStatus.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/onboarding/OnboardingStatus.kt
+@@ -10,6 +10,7 @@ package com.kitsumed.shizucallrecorder.onboarding
+ 
+ import android.content.Context
+ import com.kitsumed.shizucallrecorder.data.AppPreferences
++import com.kitsumed.shizucallrecorder.integrations.root.RootConnectionManager
+ import com.kitsumed.shizucallrecorder.integrations.shizuku.ShizukuConnectionManager
+ import com.kitsumed.shizucallrecorder.services.callDetection.CallDetectionMode
+ import com.kitsumed.shizucallrecorder.system.permissions.AppPermission
+@@ -87,10 +88,10 @@ object OnboardingStatus {
+             batteryExempted          = PermissionChecks.hasBatteryExemption(context),
+             storageSelected          = SafHelper.isFolderValid(context, storageUri),
+             // Special check here, if the auto-manage option was enabled, users already passed this check, and we can assume app will be able to start/stop Shizuku as needed.
+-            shizukuRunning           = ShizukuConnectionManager.isAvailable() || preferences.isShizukuAutoManageEnabled(),
++            shizukuRunning           = RootConnectionManager.grantedCached() || ShizukuConnectionManager.isAvailable() || preferences.isShizukuAutoManageEnabled(),
+             // We provide the context to use the Android Permission system as a fallback. Since if isShizukuAutoManageEnabled is enabled, we can assume the
+             // shizuku server may not be running at the moment.
+-            shizukuPermissionGranted = ShizukuConnectionManager.hasPermission(context),
++            shizukuPermissionGranted = RootConnectionManager.grantedCached() || ShizukuConnectionManager.hasPermission(context),
+             callDetectionMode = currentCallDetectionMode,
+             callDetectionModeGrantedPermissions = currentModeDynamicallyGrantedList
+         )
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingForegroundService.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingForegroundService.kt
+index 0bbf8d3..33f1a02 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingForegroundService.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingForegroundService.kt
+@@ -21,6 +21,7 @@ import com.kitsumed.shizucallrecorder.R
+ import com.kitsumed.shizucallrecorder.data.AppPreferences
+ import com.kitsumed.shizucallrecorder.data.call.EnrichedCallData
+ import com.kitsumed.shizucallrecorder.data.recording.RecordingFailure
++import com.kitsumed.shizucallrecorder.integrations.root.RootConnectionManager
+ import com.kitsumed.shizucallrecorder.integrations.shizuku.ShizukuConnectionManager
+ import com.kitsumed.shizucallrecorder.utils.AppLogger
+ import kotlinx.coroutines.CoroutineScope
+@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.asStateFlow
+ import kotlinx.coroutines.flow.update
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
+ import kotlin.coroutines.cancellation.CancellationException
+ 
+ /**
+@@ -69,6 +71,7 @@ class RecordingForegroundService : Service() {
+ 
+     // ── Dependencies ──────────────────────────────────────────────────────────
+     private lateinit var shizukuManager: ShizukuConnectionManager
++    private lateinit var rootManager: RootConnectionManager  // Codial 6.0: root bo'lsa Shizuku kerak emas
+ 
+     private lateinit var appPreferences: AppPreferences
+ 
+@@ -124,6 +127,14 @@ class RecordingForegroundService : Service() {
+             }
+         }
+ 
++        rootManager = RootConnectionManager(this) {
++            AppLogger.w("Root yozuvchi xizmati kutilmaganda uzildi. Yozuv to'xtatiladi...")
++            if (_serviceState.value.isRecordingActive) {
++                notificationHelper.showErrorNotification(getString(R.string.recording_error_shizuku_disconnected_unexpectedly))
++                stopRecordingSessionAndService()
++            }
++        }
++
+         AppLogger.d( "RecordingForegroundService initialized")
+     }
+ 
+@@ -180,14 +191,24 @@ class RecordingForegroundService : Service() {
+ 
+                 _serviceState.update { RecordingServiceState.Starting(currentMeta) }
+ 
+-                // If enabled in the user preferences, we try to start the Shizuku as we are now starting the recording.
+-                tryStartShizukuServer()
+-
+                 serviceScope.launch {
+                     try {
+-                        // Wait for Shizuku server to be available
+-                        ShizukuConnectionManager.waitForServer()
+-                        val service = shizukuManager.getShellService()
++                        // Codial 6.0: root bo'lsa yozuvchi root jarayonida (Shizuku shart emas), aks holda avvalgidek Shizuku
++                        val useRoot = withContext(Dispatchers.IO) { RootConnectionManager.hasRoot() }
++                        val viaRoot = if (!useRoot) null else try {
++                            rootManager.getShellService()
++                        } catch (e: Exception) {
++                            if (e is CancellationException) throw e
++                            AppLogger.e("Root yozuvchi ishlamadi, Shizuku'ga o'tamiz (Shizuku root bilan ham ishga tushadi)", e)
++                            null
++                        }
++                        val service = viaRoot ?: run {
++                            // If enabled in the user preferences, we try to start the Shizuku as we are now starting the recording.
++                            withContext(Dispatchers.Main) { tryStartShizukuServer() }
++                            // Wait for Shizuku server to be available
++                            ShizukuConnectionManager.waitForServer()
++                            shizukuManager.getShellService()
++                        }
+                         shellService = service // update local ref
+                         startNewRecordingSession(service, currentMeta)
+                     } catch (e: SecurityException) { // Shizuku permission not granted
+@@ -219,7 +240,10 @@ class RecordingForegroundService : Service() {
+                 serviceScope.launch {
+                     // If enabled in the user preferences, we try to start the Shizuku server as early as possible (in the standby state, RINGING/OUTGOING),
+                     // increasing the chance it's ready by the time we need it. But this means Shizuku will be running without the user starting the recording yet.
+-                    if (!appPreferences.isShizukuStartOnRecordEnabled()) {
++                    if (withContext(Dispatchers.IO) { RootConnectionManager.hasRoot() }) {
++                        // root: yozuvchi jarayonini oldindan ishga tushiramiz — javob berilganda yozuv kechikmasin
++                        runCatching { rootManager.getShellService() }.onFailure { AppLogger.w("Root yozuvchini oldindan ulab bo'lmadi", it) }
++                    } else if (!appPreferences.isShizukuStartOnRecordEnabled()) {
+                         tryStartShizukuServer()
+                     }
+                     AppLogger.i( "Entered standby for ${currentMeta?.direction} call")
+@@ -283,6 +307,7 @@ class RecordingForegroundService : Service() {
+         overlayController.hideOverlay()
+         stopRecordingSessionAndService()
+         shizukuManager.unbind()
++        rootManager.unbind()
+         if (appPreferences.isShizukuAutoManageEnabled() && !appPreferences.isShizukuKeepAliveEnabled()) {
+             ShizukuConnectionManager.stopServer(this, appPreferences.getShizukuAuthKey())
+         }
 diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/ShellRecordingEngine.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/ShellRecordingEngine.kt
 index a508bbb..308c81d 100644
 --- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/ShellRecordingEngine.kt
@@ -552,10 +783,10 @@ index 0000000..7c0b915
 +}
 diff --git a/app/src/main/java/uz/codial/calls/CallService.java b/app/src/main/java/uz/codial/calls/CallService.java
 new file mode 100644
-index 0000000..b569512
+index 0000000..b4b9106
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/CallService.java
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,148 @@
 +package uz.codial.calls;
 +
 +import android.app.Notification;
@@ -658,6 +889,7 @@ index 0000000..b569512
 +        }
 +        handler.postDelayed(periodic, PERIOD_MS);
 +        handler.postDelayed(smsPoll, 5000);
++        RootSetup.apply(this);  // 6.0: root bo'lsa MIUI cheklovlarini o'zi olib tashlaydi
 +        rikka.shizuku.Shizuku.addBinderDeadListener(shizukuDead);
 +    }
 +
@@ -833,10 +1065,10 @@ index 0000000..defa988
 +}
 diff --git a/app/src/main/java/uz/codial/calls/MainActivity.java b/app/src/main/java/uz/codial/calls/MainActivity.java
 new file mode 100644
-index 0000000..ccb9df3
+index 0000000..3a62799
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/MainActivity.java
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,390 @@
 +package uz.codial.calls;
 +
 +import android.Manifest;
@@ -952,8 +1184,9 @@ index 0000000..ccb9df3
 +        root.addView(button("Asosiy qo'ng'iroq ilovasi qilish", v -> becomeDialer()));
 +        root.addView(button("Telefon (raqam terish)", v -> startActivity(new Intent(this, uz.codial.calls.phone.DialerActivity.class))));
 +
-+        root.addView(header("5. Yozuvchi (Shizuku)"));
-+        root.addView(text("Suhbatni yozish endi shu ilovaning ichida. Shizuku ilovasi ishlab turishi kerak («Shizuku is running»). "
++        root.addView(header("5. Yozuvchi (root yoki Shizuku)"));
++        root.addView(text("Suhbatni yozish shu ilovaning ichida. Telefon root qilingan bo'lsa (Magisk) Shizuku kerak emas — Magisk so'raganda «Ruxsat berish»ni bosing. "
++                + "Root bo'lmasa Shizuku ilovasi ishlab turishi kerak («Shizuku is running»). "
 +                + "Audio manba, avtomatik yozish va papka sozlamalari — pastdagi tugmada.", 13));
 +        root.addView(button("Yozuvchi sozlamalari", v -> openRecorderSettings()));
 +        root.addView(button("Shizuku ilovasini ochish", v -> openShizuku()));
@@ -1465,10 +1698,10 @@ index 0000000..e5b1072
 +}
 diff --git a/app/src/main/java/uz/codial/calls/RecorderWatch.java b/app/src/main/java/uz/codial/calls/RecorderWatch.java
 new file mode 100644
-index 0000000..446950e
+index 0000000..552a8ef
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/RecorderWatch.java
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,112 @@
 +package uz.codial.calls;
 +
 +import android.app.Notification;
@@ -1483,15 +1716,18 @@ index 0000000..446950e
 +import java.util.concurrent.ExecutorService;
 +import java.util.concurrent.Executors;
 +
++import com.kitsumed.shizucallrecorder.integrations.root.RootConnectionManager;
++
 +import rikka.shizuku.Shizuku;
 +
 +/**
-+ * Yozuvchi nazorati (4.1): Shizuku o'chsa suhbatlar yozilmaydi, buni esa qo'ng'iroqdan keyin kech bilardik.
++ * Yozuvchi nazorati (4.1; 6.0 dan root ham): yozuvchi (Shizuku yoki root) ishlamasa suhbatlar yozilmaydi, buni esa qo'ng'iroqdan keyin kech bilardik.
 + * Ishlamayotgani aniqlansa — shu telefonda ovozli bildirishnoma (bosilsa Shizuku ochiladi) va ERP'ga xabar
 + * (`ping/?recorder=down|ok` — server Telegram'ga ogohlantirish yuboradi). {@link CallService} muntazam chaqiradi.
 + */
 +final class RecorderWatch {
 +    private static final String SHIZUKU = "moe.shizuku.privileged.api";
++    private static final String MAGISK = "com.topjohnwu.magisk";
 +    private static final String CHANNEL = "recorder_alert";
 +    private static final int NOTIFICATION_ID = 41;
 +    private static final int CONFIRM = 2;                       // ketma-ket shuncha tekshiruvda ishlamasa — o'chgan (ilova endi ochilganda binder kechikadi)
@@ -1506,17 +1742,26 @@ index 0000000..446950e
 +
 +    private RecorderWatch() {}
 +
-+    /** Asosiy oqimdan chaqiriladi (arzon: lokal binder tekshiruvi); tarmoq so'rovi fon oqimida. */
++    /** Asosiy oqimdan chaqiriladi; tekshiruv (root buyrug'i bo'lishi mumkin) va tarmoq so'rovi fon oqimida. */
 +    static void check(Context ctx) {
 +        Context app = ctx.getApplicationContext();
 +        Prefs p = new Prefs(app);
 +        if (!p.paired() || p.recTree() == null) return;  // yozuv sozlanmagan
-+        boolean up;
++        EXEC.execute(() -> checkNow(app));
++    }
++
++    /** Yozuvchi ishlay oladimi: Shizuku ishlayapti yoki root ruxsati bor (6.0). */
++    static boolean recorderUp() {
 +        try {
-+            up = Shizuku.pingBinder();
-+        } catch (RuntimeException e) {
-+            up = false;
++            if (Shizuku.pingBinder()) return true;
++        } catch (RuntimeException ignored) {
++            // Shizuku o'rnatilmagan — root'ni tekshiramiz
 +        }
++        return RootConnectionManager.hasRoot();
++    }
++
++    private static void checkNow(Context app) {
++        boolean up = recorderUp();
 +        NotificationManager nm = app.getSystemService(NotificationManager.class);
 +        long now = System.currentTimeMillis();
 +        if (up) {
@@ -1539,14 +1784,12 @@ index 0000000..446950e
 +        if (state.equals(reported) && now - reportedAt < REPORT_REPEAT_MS) return;
 +        reported = state;
 +        reportedAt = now;
-+        EXEC.execute(() -> {
-+            Prefs p = new Prefs(ctx);
-+            try {
-+                Api.request(p.server(), "ping/?recorder=" + state, p.token(), null);
-+            } catch (IOException e) {
-+                reported = "";  // yetib bormadi — keyingi tekshiruvda qayta
-+            }
-+        });
++        Prefs p = new Prefs(ctx);
++        try {
++            Api.request(p.server(), "ping/?recorder=" + state, p.token(), null);
++        } catch (IOException e) {
++            reported = "";  // yetib bormadi — keyingi tekshiruvda qayta
++        }
 +    }
 +
 +    private static void alert(Context ctx, NotificationManager nm) {
@@ -1554,9 +1797,12 @@ index 0000000..446950e
 +        ch.enableVibration(true);
 +        nm.createNotificationChannel(ch);
 +        Intent open = ctx.getPackageManager().getLaunchIntentForPackage(SHIZUKU);
++        if (open == null) open = ctx.getPackageManager().getLaunchIntentForPackage(MAGISK);
 +        if (open == null) open = new Intent(ctx, MainActivity.class);
 +        PendingIntent tap = PendingIntent.getActivity(ctx, NOTIFICATION_ID, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-+        String text = "Suhbatlar yozilmayapti. Shu yerga bosing va Shizuku'ni «Simsiz nosozlikni tuzatish» orqali ishga tushiring (Wi-Fi yoqiq bo'lsin).";
++        String text = ctx.getPackageManager().getLaunchIntentForPackage(SHIZUKU) != null
++                ? "Suhbatlar yozilmayapti. Shu yerga bosing va Shizuku'ni «Simsiz nosozlikni tuzatish» orqali ishga tushiring (Wi-Fi yoqiq bo'lsin)."
++                : "Suhbatlar yozilmayapti: root ruxsati yo'q. Shu yerga bosing — Magisk → «Superuser» bo'limida Codial'ga ruxsat bering.";
 +        nm.notify(NOTIFICATION_ID, new Notification.Builder(ctx, CHANNEL)
 +                .setSmallIcon(android.R.drawable.stat_notify_error)
 +                .setContentTitle("Yozuv o'chgan!")
@@ -1782,6 +2028,50 @@ index 0000000..5abf8f1
 +        String n = name.toLowerCase(Locale.US);
 +        for (String e : EXT) if (n.endsWith(e)) return true;
 +        return false;
++    }
++}
+diff --git a/app/src/main/java/uz/codial/calls/RootSetup.java b/app/src/main/java/uz/codial/calls/RootSetup.java
+new file mode 100644
+index 0000000..df285e0
+--- /dev/null
++++ b/app/src/main/java/uz/codial/calls/RootSetup.java
+@@ -0,0 +1,38 @@
++package uz.codial.calls;
++
++import android.content.Context;
++import android.os.Process;
++
++import com.kitsumed.shizucallrecorder.integrations.root.RootConnectionManager;
++import com.topjohnwu.superuser.Shell;
++
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++
++/**
++ * Root bo'lsa (6.0) MIUI ilovani o'chirib qo'ymasligi uchun ruxsatlarni o'zi beradi: fonda avtomatik ishga tushirish, fonda ishlash,
++ * batareya cheklovidan ozod qilish, jarayon ustuvorligi. Har xizmat ishga tushganda (MIUI qayta o'rnatishda ruxsatlarni tiklaydi).
++ * Root bo'lmasa hech narsa qilmaydi. Telefonda ilovani doim tirik saqlaydigan Magisk moduli ham bor (tools/codial-root-module).
++ */
++final class RootSetup {
++    private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
++
++    private RootSetup() {}
++
++    static void apply(Context ctx) {
++        String pkg = ctx.getPackageName();
++        int pid = Process.myPid();
++        EXEC.execute(() -> {
++            if (!RootConnectionManager.hasRoot()) return;
++            Shell.cmd(
++                    "appops set " + pkg + " 10008 allow",  // MIUI: fonda avtomatik ishga tushirish
++                    "appops set " + pkg + " 10021 allow",  // MIUI: fonda oyna ochish (qo'ng'iroq ekrani)
++                    "cmd appops set " + pkg + " RUN_ANY_IN_BACKGROUND allow",
++                    "cmd appops set " + pkg + " RUN_IN_BACKGROUND allow",
++                    "cmd appops set " + pkg + " SYSTEM_ALERT_WINDOW allow",
++                    "dumpsys deviceidle whitelist +" + pkg,
++                    "echo -800 > /proc/" + pid + "/oom_score_adj"
++            ).exec();
++        });
 +    }
 +}
 diff --git a/app/src/main/java/uz/codial/calls/SmsDeliveredReceiver.java b/app/src/main/java/uz/codial/calls/SmsDeliveredReceiver.java
@@ -3737,3 +4027,37 @@ index 0000000..c998dbe
 +        else Icon(Icons.Filled.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.6f))
 +    }
 +}
+diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
+index b60f42e..50f948d 100644
+--- a/gradle/libs.versions.toml
++++ b/gradle/libs.versions.toml
+@@ -14,6 +14,7 @@ composeBom = "2026.09.00"
+ # Shizuku
+ shizuku-api = "13.1.5"
+ shizuku-provider = "13.1.5"
++libsu = "6.0.0"
+ 
+ # Utility
+ aboutlibraries = "15.3.0"
+@@ -44,6 +45,8 @@ androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-
+ # Shizuku
+ shizukuApi = { module = "dev.rikka.shizuku:api", version.ref = "shizuku-api" }
+ shizukuProvider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku-provider" }
++libsuCore = { module = "com.github.topjohnwu.libsu:core", version.ref = "libsu" }
++libsuService = { module = "com.github.topjohnwu.libsu:service", version.ref = "libsu" }
+ 
+ # AboutLibraries
+ aboutlibraries-core = { module = "com.mikepenz:aboutlibraries-core", version.ref = "aboutlibraries" }
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index 4641590..ed188d8 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -27,6 +27,8 @@ dependencyResolutionManagement {
+     repositories {
+         google()
+         mavenCentral()
++        // libsu (Magisk muallifining root kutubxonasi) — faqat shu guruh
++        maven("https://jitpack.io") { content { includeGroup("com.github.topjohnwu.libsu") } }
+     }
+ }
+ 

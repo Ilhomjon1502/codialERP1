@@ -232,3 +232,11 @@
 - **Qaror (buyurtmachi):** Instagram/Facebook lidlari bilan suhbat audiolari «Mardon aka ustoz Codialda» guruhiga yuborilmasin, Asoschiga borsin.
 - **Amalda:** botga ulangan faol Asoschi(lar)ning shaxsiy chatiga; tanlov qoidalari o'zgarmadi (faqat IG/FB lidlari). Bu «Asoschiga botga faqat kunlik hisobot» qoidasidan (2026-10-25) istisno. `IG_CALLS_CHAT_ID` olib tashlandi, o'chirish `IG_CALLS_AUDIO=0`.
 - Guruhga 19:00 dagi Instagram lid hisoboti (`IG_REPORT_CHAT_ID`) avvalgidek boradi.
+
+## 2026-12-08 — Root: bitta ilova, Shizuku'siz, doimiy ishlash (ilova 6.0)
+
+- **Qaror (buyurtmachi):** root qilingach Shizuku, qo'ng'iroqlar va ERP — bitta ilova, doim ishlab tursin.
+- **Yozuvchi:** root bo'lsa yozuv root jarayonida (Magisk muallifining `libsu` RootService) — o'sha `IShellService`, yozish kodi o'zgarmagan. Root ishlamasa avtomatik Shizuku'ga o'tadi (zaxira).
+- **Doimiy ishlash:** ilova root bilan MIUI ruxsatlarini o'zi beradi (`RootSetup`); Magisk moduli `tools/codial-root-module` har daqiqada tekshirib, o'chirilsa qayta yoqadi. Tizim ilovasiga aylantirish (priv-app) **qilinmadi** — ruxsatlar ro'yxati xato bo'lsa telefon yuklanmay qolishi mumkin.
+- **Proshivka:** MIUI `V12.5.2.0.RCOMIXM` (Global), rasmiy `cdnorg.d.miui.com`; Magisk v30.7 (GitHub rasmiy). Ishlatish tartibi — `tools/codial-root-module/root_day.sh`.
+- **Bajarildi 2026-12-11:** qabul telefoni root qilindi (yuklovchi ochilishi telefonni tozaladi — buyurtmachi roziligi bilan, zaxira kerak emas dedi). Boot `KEEPVERITY=true KEEPFORCEENCRYPT=true LEGACYSAR=true` bilan yamaladi (ginkgo — legacy system-as-root; bayroqsiz Magisk yuklanmaydi). Root orqali yozish sinaldi: kiruvchi va chiquvchi, ikkala tomon ovozi, ERP'ga yuklandi. Shizuku endi ishlatilmaydi.
