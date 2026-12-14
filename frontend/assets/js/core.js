@@ -21,7 +21,7 @@
     ['expenses', 'Xarajatlar'], ['export', 'Shartnoma yuklash'], ['groupAnalysis', 'Guruhlar tahlili'], ['groups', 'Guruhlar'],
     ['approvals', 'Tasdiqlashlar'], ['salaries', 'Oyliklar'], ['transfers', 'Ichki pul oqimi'],
     ['creditors', 'Tashqi pul oqimi'], ['exchange', 'Pul ayirboshlash'], ['accounts', "G'aznalar"], ['evaluations', 'Baholash'],
-    ['parentCalls', 'Ota-onalar bilan aloqa'], ['settings', 'Sozlamalar'], ['ai', 'AI yordamchi'], ['audit', 'Audit tarixi'],
+    ['parentCalls', 'Ota-onalar bilan aloqa'], ['settings', 'Sozlamalar'], ['ai', 'AI yordamchi'], ['audit', 'Audit tarixi'], ['stats', 'Statistika'],
   ];
 
   /* ================= Kesh (server ma'lumotlari) ================= */

@@ -72,7 +72,7 @@ DEFAULT_ROLES = {
     "survey": {R.BOSH_MENEJER},  # tamomlash so'rovnomasi javobi (B4)
     "referral": {R.BOSH_MENEJER},  # tavsiya bonusi (B5)
     "founder_report": {R.ASOSCHI},  # asoschiga faqat shu xabar boradi (2026-10-25)
-    "ig_lead": {R.BOSH_MENEJER},  # buyurtmachi qarori 2026-11-04: Instagram target lidlari faqat Bosh menejerga
+    "ig_lead": {R.BOSH_MENEJER, R.MARKETOLOG},  # 2026-11-04: Bosh menejerga; 2026-12-14: marketologga ham (Instagram lidlari va kunlik hisobot)
     "quiz": set(),  # 2026-11-06: test natijasi — standart holda faqat guruh ustozi va yordamchisi (default_users)
     "rec_problem": {R.ADMINISTRATOR, R.ADMINISTRATOR_HISOBCHI, R.BOSH_MENEJER},  # 2026-11-20: Shizuku o'chib, suhbat yozuvi uzilsa — qabul telefonidagi xodimlarga
 }

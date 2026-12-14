@@ -11,9 +11,9 @@ from . import gsheets, services, sheet_report
 
 
 def _manager(user):
-    """Statistika «Foyda (oyma-oy)» ichida — Foyda bilan bir xil doira: Admin, Bosh menejer va asoschi (Filial menejeri ko'rmaydi; 2026-11-09)."""
-    if role_code(user) not in VIEW_ALL_ROLES:
-        raise PermissionDenied("Statistikani Admin, Bosh menejer va asoschi ko'radi")
+    """Statistika — alohida «stats» bo'limi (2026-12-14): Admin, Bosh menejer, asoschi va marketolog. Pul qismi (foyda) faqat «profit» ruxsati borga."""
+    if not can(user, "stats"):
+        raise PermissionDenied("Statistikani Admin, Bosh menejer, asoschi va marketolog ko'radi")
 
 
 def _months(request, default=6):

@@ -22,7 +22,7 @@ from .models import InboxLead, Lead
 
 
 class InboxPermission(BasePermission):
-    message = "Bu bo'lim faqat Bosh menejer va Administrator+Hisobchi uchun"
+    message = "Bu bo'lim faqat Bosh menejer, Administrator+Hisobchi va Marketolog uchun"
 
     def has_permission(self, request, view):
         return inbox.allowed(request.user)

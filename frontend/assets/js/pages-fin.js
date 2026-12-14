@@ -781,11 +781,11 @@
   let stData = {};
   A.page('stats', {
     title: 'Statistika',
-    section: 'profit', // menyuda «Foyda (oyma-oy)» ichida
+    section: 'stats', // egalar uchun menyuda «Foyda (oyma-oy)» ichida, marketolog uchun alohida band
     async load(p, q) {
       const tab = q.tab || 'month';
       stData = {};
-      if (!A.isOwner()) return;
+      if (!A.can('stats')) return;
       if (tab === 'month') stData = await A.http.get(`/reports/stats/?count=${A.q('st:count', 6)}`);
       else if (tab === 'funnel') {
         const qs = new URLSearchParams();
@@ -799,7 +799,7 @@
     },
     render(p, q) {
       const tab = q.tab || 'month';
-      if (!A.isOwner()) return A.head('Statistika') + A.empty("Statistikani Admin, Bosh menejer va asoschi ko'radi");
+      if (!A.can('stats')) return A.head('Statistika') + A.empty("Statistikani Admin, Bosh menejer, asoschi va marketolog ko'radi");
       const body = tab === 'month' ? monthStats(stData) : tab === 'funnel' ? funnelView(stData) : tab === 'paths' ? pathsView(stData) : firstPayers(stData);
       return `${A.head('Statistika', "Oyma-oy taqqoslash, sotuv voronkasi, birinchi marta to'lov qilganlar va kurs yo'nalishi")}${profitTop('stats')}
         ${A.tabs([['month', 'Oylik statistika'], ['funnel', 'Sotuv voronkasi'], ['first', "Birinchi to'lovchilar"], ['paths', "Yo'nalish (KS → mutaxassislik)"]], tab, 'stats')}${body}`;

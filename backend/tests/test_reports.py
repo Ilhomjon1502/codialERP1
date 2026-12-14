@@ -47,3 +47,12 @@ def test_stats_funnel_first_payers(api, make_user, fin):  # noqa: F811
     pay(api(fin["cashier"]), fin, amount=100_000)
     assert bm.get(f"/api/v1/reports/first-payers/?month={YM}").json()["count"] == 1  # ikkinchi to'lov «birinchi» emas
     assert api(make_user("HISOBCHI")).get("/api/v1/reports/funnel/").status_code == 403
+
+
+def test_marketolog_sees_stats_but_not_money(api, make_user, fin):  # noqa: F811
+    """Marketolog (2026-12-14): statistika alohida bo'lim — lid/shartnoma/voronka bor, pul qismi (foyda) yo'q."""
+    m = api(make_user("MARKETOLOG"))
+    s = m.get("/api/v1/reports/stats/?count=3")
+    assert s.status_code == 200 and s.json()["money"] is None
+    assert m.get("/api/v1/reports/funnel/").status_code == 200
+    assert m.get("/api/v1/reports/profit/").status_code == 403

@@ -20,7 +20,7 @@ from apps.references.models import Branch
 from . import outcomes, site_sync
 from .models import InboxEvent, InboxLead, InboxNote, Lead, Student
 
-ROLES = (RoleCode.ADMIN, RoleCode.BOSH_MENEJER, RoleCode.ADMINISTRATOR_HISOBCHI)
+ROLES = (RoleCode.ADMIN, RoleCode.BOSH_MENEJER, RoleCode.ADMINISTRATOR_HISOBCHI, RoleCode.MARKETOLOG)  # marketolog: 2026-12-14 (Instagram lidlari — uning ishi)
 LEEWAY_MIN = 10
 SITE_DEDUP = datetime.timedelta(hours=6)
 

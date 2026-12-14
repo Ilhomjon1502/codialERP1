@@ -65,7 +65,7 @@ def test_talk_requires_comment_and_time_or_close(branch, make_user):
 
 def test_permissions_by_role(api, make_user, branch):
     inbox.add("Sayt", phone="901112233", name="Ali")
-    for role, code in (("ADMINISTRATOR_HISOBCHI", 200), ("BOSH_MENEJER", 200), ("MARKETOLOG", 403), ("USTOZ", 403), ("ADMINISTRATOR", 403)):
+    for role, code in (("ADMINISTRATOR_HISOBCHI", 200), ("BOSH_MENEJER", 200), ("MARKETOLOG", 200), ("USTOZ", 403), ("ADMINISTRATOR", 403)):
         assert api(make_user(role)).get("/api/v1/inbox-leads/").status_code == code, role
 
 

@@ -40,7 +40,7 @@ SECTIONS = [
     ("parentCalls", "Ota-onalar bilan aloqa"), ("settings", "Sozlamalar"),
     ("ai", "AI yordamchi"), ("audit", "Audit tarixi"), ("staffTasks", "Topshiriqlar"),
     ("calls", "Qo'ng'iroqlar"), ("sms", "SMS"), ("clientbot", "Telegram bot (mijozlar)"),
-    ("founderReport", "Kunlik hisobot (asoschi)"), ("call_audio", "Suhbat yozuvlarini eshitish"),
+    ("founderReport", "Kunlik hisobot (asoschi)"), ("call_audio", "Suhbat yozuvlarini eshitish"), ("stats", "Statistika"),
 ]
 SECTION_KEYS = [k for k, _ in SECTIONS]
 
@@ -70,10 +70,11 @@ _MATRIX = {
     "ai": {"BM": "v", "AS": "v"},
     "audit": {"AD": "v", "BM": "v", "AS": "v"},
     "staffTasks": {"AD": "vaed", "BM": "vaed", "FM": "vaed", "A": "vae", "AH": "vae", "H": "vae", "U": "vae", "Y": "vae", "UY": "vae", "M": "vae", "AS": "v"},
-    "calls": {"AD": "vaed", "BM": "vaed", "FM": "ve", "A": "ve", "AH": "ve", "M": "v", "AS": "v"},
+    "calls": {"AD": "vaed", "BM": "vaed", "FM": "ve", "A": "ve", "AH": "ve", "M": "ve", "AS": "v"},
     "sms": {"AD": "vaed", "BM": "vaed", "FM": "vaed", "A": "vae", "AH": "vae", "H": "v", "AS": "v"},
     "clientbot": {"AD": "vaed", "BM": "vaed", "FM": "ve", "A": "ve", "AH": "ve", "M": "v", "AS": "v"},
-    "call_audio": {"AD": "v", "BM": "v", "AS": "v"},  # suhbat yozuvi shaxsiy ma'lumot: boshqa rolga Bosh menejer o'zi beradi (2026-11-18)
+    "call_audio": {"AD": "v", "BM": "v", "M": "v", "AS": "v"},  # suhbat yozuvi shaxsiy ma'lumot: boshqa rolga Bosh menejer o'zi beradi (2026-11-18)
+    "stats": {"AD": "v", "BM": "v", "M": "v", "AS": "v"},  # statistika (2026-12-14): foydadan ajratildi; pul qismi baribir «profit» ruxsatiga bog'liq
     "founderReport": {"AS": "v"},  # asoschi: tizimda hamma narsani ko'radi (faqat ko'rish), botga esa faqat kunlik hisobot keladi (2026-10-25)
 }
 DEFAULT_PERMISSIONS = {

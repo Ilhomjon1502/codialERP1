@@ -10,7 +10,7 @@
   const fphone = (p) => (p ? `+998 ${p.slice(0, 2)} ${p.slice(2, 5)}-${p.slice(5, 7)}-${p.slice(7)}` : '');
   const tel = (p) => (p ? `<a href="tel:+998${esc(p)}">${esc(fphone(p))}</a>` : '');
 
-  A.canInbox = () => ['ADMIN', 'BOSH_MENEJER', 'ADMINISTRATOR_HISOBCHI'].includes(A.role());
+  A.canInbox = () => ['ADMIN', 'BOSH_MENEJER', 'ADMINISTRATOR_HISOBCHI', 'MARKETOLOG'].includes(A.role());
 
   let list = { results: [], count: 0 };
   let sum = { new: 0, due: 0, callback: 0 };
@@ -105,7 +105,7 @@
       [list, sum, cats] = await Promise.all([A.http.get('/inbox-leads/?' + qs), A.http.get('/inbox-leads/summary/'), A.http.get('/inbox-leads/categories/?' + base)]);
     },
     render(p, q) {
-      if (!A.canInbox()) return A.head("Ruxsat yo'q") + `<div class="empty">Bu bo'lim faqat Bosh menejer va Administrator+Hisobchi uchun.</div>`;
+      if (!A.canInbox()) return A.head("Ruxsat yo'q") + `<div class="empty">Bu bo'lim faqat Bosh menejer, Administrator+Hisobchi va Marketolog uchun.</div>`;
       const tab = q.tab || 'new';
       const tabs = [['new', 'Yangi', sum.new], ['callback', 'Qayta aloqa', sum.callback], ['linked', "Lidga qo'shilgan", sum.linked], ['rejected', 'Yopilgan', sum.rejected]];
       const filters = A.filterBar(K, [A.fSearch(K, 'Ism, telefon yoki kurs…'), A.fSelect(K, 'kind', [['Instagram', 'Instagram'], ['Facebook', 'Facebook'], ['Sayt', 'Sayt']], 'Hamma manbalar')]);
