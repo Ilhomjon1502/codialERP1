@@ -166,6 +166,25 @@ class ContractViewSet(BranchDefaultMixin, AuditedModelViewSet):
     pagination_class = Pagination
     check_usage_on_delete = True
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+    action_ops = {"quiz": "v"}  # quiz POST: ustoz/yordamchi yoki groups:e — clientbot.quiz.can_send
+
+    @action(detail=True, methods=["get", "post"])
+    def quiz(self, request, pk=None):
+        """Kurs testi (mijozlar boti) — shu bitta talabaga. GET — oxirgi test holati; POST — yuborish (shartnoma tugagan bo'lsa ham)."""
+        from apps.clientbot.models import BotInvite, BotLink
+        from apps.clientbot.views import QuizAttemptSerializer
+
+        c = self.get_object()
+        if request.method == "POST":
+            return Response(quiz_mod.send_to_contract(request.user, c), status=status.HTTP_201_CREATED)
+        last = quiz_mod.last_attempts([c.student_id], c.course).get(c.student_id)
+        return Response({
+            "available": quiz_mod.available(c.course) and c.group_id is not None,
+            "can_send": c.group_id is not None and quiz_mod.can_send(request.user, c.group),
+            "bot": BotLink.objects.filter(student=c.student_id, role=BotInvite.Role.STUDENT, is_active=True).exists(),
+            "questions": min(quiz_mod.SIZE, len(quiz_mod.questions(c.course))),
+            "attempt": QuizAttemptSerializer(last, context=self.get_serializer_context()).data if last else None,
+        })
 
     def get_queryset(self, with_status=True):
         qs = services.with_balance(services.teacher_scope(super().get_queryset(), self.request.user))

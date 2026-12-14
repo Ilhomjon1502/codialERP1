@@ -211,6 +211,25 @@ def send_to_group(user, group, contract=None, today=None):
 
 
 @transaction.atomic
+def send_to_contract(user, contract):
+    """Bitta shartnomaga (shu talabaga) test — shartnoma tugagan (Nofaol) bo'lsa ham. Topshirgan bo'lsa ham qayta yuboriladi
+    (ustoz/administrator o'zi so'ragani uchun); tugamagan test bor bo'lsa — rad etiladi. Qaytaradi: guruh bilan bir xil hisob."""
+    group = contract.group
+    if group is None:
+        raise ValidationError({"detail": "Shartnomada guruh yo'q — test guruh orqali yuboriladi"})
+    if not can_send(user, group):
+        raise PermissionDenied("Testni faqat guruh ustozi yoki administrator yuboradi")
+    if not available(contract.course):
+        raise ValidationError({"detail": f"«{contract.course.name}» kursi uchun test savollari yo'q"})
+    prev = last_attempts([contract.student_id], contract.course).get(contract.student_id)
+    if prev and prev.state in OPEN:
+        raise ValidationError({"detail": "Bu talabaga test allaqachon yuborilgan va hali tugamagan"})
+    at = create(user, contract, group)
+    sent = invite(at)
+    return {"sent": 1 if sent else 0, "waiting": 0 if sent else 1, "done": 0, "open": 0}
+
+
+@transaction.atomic
 def cancel(user, at):
     if at.state not in OPEN:
         raise ValidationError({"detail": "Faqat tugamagan testni bekor qilish mumkin"})

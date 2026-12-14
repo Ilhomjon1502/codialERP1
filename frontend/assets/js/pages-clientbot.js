@@ -380,7 +380,7 @@
         const a = r.attempt;
         const state = a ? `${A.badge(QZ_LABEL[a.state] || a.state, QZ_TONE[a.state])} ${scoreCell(a)}` : '<span class="muted">yuborilmagan</span>';
         return `<tr><td>${esc(r.student_name)}</td><td>${r.bot ? '' : '<small class="t-red">botga ulanmagan</small>'}</td><td>${state}</td>
-          <td>${d.can_send && a && a.state === 'Tugadi' ? `<button class="btn sm ghost" data-quiz-one="${r.contract}">Qayta</button>` : ''}</td></tr>`;
+          <td>${d.can_send && a && a.state === 'Tugadi' ? `<button class="btn sm ghost" data-quiz-one="${r.contract}">Qayta</button>` : ''}${d.can_send && !a ? `<button class="btn sm ghost" data-quiz-one="${r.contract}">Yuborish</button>` : ''}</td></tr>`;
       }).join('');
       m.el.querySelector('.modal-body').innerHTML = `<p class="muted small">${d.questions} ta savol, ${d.minutes} daqiqa, o'tish chegarasi ${d.pass_percent}%. Test <b>o'quvchining o'zi</b> Telegram botida «📝 Test» tugmasi bilan topshiriladi; bir marta. Botga hali ulanmagan o'quvchi ulangach testni ko'radi.</p>
         <table class="tbl"><thead><tr><th>Talaba</th><th></th><th>Holat</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="muted">Faol talaba yo\'q</td></tr>'}</tbody></table>`;
@@ -398,6 +398,34 @@
     const all = m.el.querySelector('[data-send-all]');
     if (all) all.onclick = async () => { if (await A.confirm(`Guruhning hamma faol talabasiga test yuborilsinmi? (${d.questions} ta savol)`, 'Yuborish')) send(m); };
     draw(m);
+  };
+
+  /* Shartnoma sahifasidagi «📝 Test yuborish»: bitta talabaga, shartnoma tugagan (Nofaol) bo'lsa ham */
+  A.act['contract-quiz'] = async (el) => {
+    const cid = el.dataset.id;
+    let d;
+    try { d = await A.http.get(`/contracts/${cid}/quiz/`); } catch (e) { return fail(e); }
+    const a = d.attempt;
+    const draw = (m) => {
+      const state = a ? `${A.badge(QZ_LABEL[a.state] || a.state, QZ_TONE[a.state])} ${scoreCell(a)}` : '<span class="muted">hali yuborilmagan</span>';
+      const open = a && (a.state === 'Yuborildi' || a.state === 'Jarayonda');
+      m.el.querySelector('.modal-body').innerHTML = `<p class="muted small">${d.questions} ta savol. Test <b>o'quvchining o'zi</b> Telegram botida «📝 Test» tugmasi bilan topshiriladi; shartnoma tugagan bo'lsa ham yuboriladi.</p>
+        <p>Oxirgi test: ${state}</p>${d.bot ? '' : '<p class="t-red small">O\'quvchi botga ulanmagan — ulangach testni ko\'radi.</p>'}
+        ${open ? '<p class="muted small">Tugamagan test bor — yangisini yuborib bo\'lmaydi.</p>' : ''}`;
+      const b = m.el.querySelector('[data-send-one]');
+      if (b) b.style.display = open ? 'none' : '';
+    };
+    const m = A.modal({ title: '📝 Kurs testi', body: '', footer: `<button class="btn ghost" data-close>Yopish</button>${d.can_send && d.available ? `<button class="btn primary" data-send-one>${a ? 'Qayta yuborish' : 'Yuborish'}</button>` : ''}` });
+    const b = m.el.querySelector('[data-send-one]');
+    if (b) b.onclick = async () => {
+      try {
+        const r = await A.http.post(`/contracts/${cid}/quiz/`, {});
+        A.toast(r.sent ? 'Talabaga yuborildi' : "Yuborildi — talaba botga ulangach ko'radi");
+        m.close();
+      } catch (e) { fail(e); }
+    };
+    if (!d.available) m.el.querySelector('.modal-body').innerHTML = `<p class="muted">Bu shartnomada guruh yo'q yoki kurs uchun test savollari yo'q.</p>`;
+    else draw(m);
   };
 
   /* ---------- Elektron darslik (2026-11-08): o'quvchi vazifalari, AI bahosi va ustoz bahosi ---------- */

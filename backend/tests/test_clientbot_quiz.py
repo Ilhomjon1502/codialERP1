@@ -175,6 +175,27 @@ def test_retake_and_cancel(env, api, make_user, on):  # noqa: F811
     assert adm.post(f"/api/v1/bot-quiz-attempts/{at.pk}/retake/").json()["sent"] == 1
 
 
+def test_send_to_single_contract_even_when_it_ended(env, api, make_user, on):  # noqa: F811
+    (st, c), = students(env, 1)
+    link_phone(st, st.phone1, 1)
+    c.end_date = timezone.localdate() - datetime.timedelta(days=1)  # tugagan (Nofaol) shartnoma
+    c.save()
+    u = f"/api/v1/contracts/{c.pk}/quiz/"
+    cl = api(env["group"].teacher)
+    d = cl.get(u).json()
+    assert d["available"] and d["can_send"] and d["bot"] and d["attempt"] is None
+    assert cl.post(f"/api/v1/groups/{env['group'].pk}/quiz/", {"contract": str(c.pk)}, format="json").status_code == 400  # guruh orqali — faqat faol
+    r = cl.post(u, {}, format="json")
+    assert r.status_code == 201 and r.json() == {"sent": 1, "waiting": 0, "done": 0, "open": 0}
+    assert ClientOutbox.objects.get().account.chat_id == 1
+    assert cl.get(u).json()["attempt"]["state"] == "Yuborildi"
+    assert cl.post(u, {}, format="json").status_code == 400  # tugamagan test bor
+    assert api(make_user("HISOBCHI")).post(u, {}, format="json").status_code == 403
+    at = QuizAttempt.objects.get(student=st)
+    run(1, at)
+    assert cl.post(u, {}, format="json").json()["sent"] == 1  # topshirgan bo'lsa ham qayta yuboriladi
+
+
 def test_permissions(env, api, make_user, on):  # noqa: F811
     students(env, 1)
     other_teacher = make_user("USTOZ")
