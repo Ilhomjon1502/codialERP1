@@ -1,6 +1,6 @@
 """Kunlik reja va kechki hisobot botda (buyurtmachi so'rovi 2026-12-16; birinchi xodim — marketolog Ergashali).
 
-- Har kuni 08:00 — bot `DailyPlanMember` xodimga «Bugun qiladigan ishlaringizni yozing: 1. … 2. …» deb yozadi.
+- Har kuni (yakshanbadan tashqari) 08:00 — bot `DailyPlanMember` xodimga «Bugun qiladigan ishlaringizni yozing: 1. … 2. …» deb yozadi.
 - Xodim shu qolipda (yoki ovozli) javob beradi → Gemini ishlarni ajratadi (ishlamasa — qatorlar bo'yicha) → har ish `StaffTask`
   (kategoriya «Botdan», bajaruvchi va beruvchi — xodimning o'zi, muddat shu kuni 18:30, eslatmasiz). Reja Bosh menejerga boradi.
 - 18:30 — «Bugun nimalar qildingiz?» (reja bo'lsa ro'yxati bilan). Javob → Gemini har ishni «bajarildi / bajarilmadi» deb belgilaydi,
@@ -105,6 +105,8 @@ def tick(now=None):
     now = now or timezone.now()
     local = timezone.localtime(now)
     today, t = local.date(), local.time()
+    if today.isoweekday() == 7:  # yakshanba — dam olish kuni, hech qanday xabar yo'q (shanbaning javobsizi dushanba 8:00 da)
+        return
     if MORNING <= t < MORNING_UNTIL:
         _close_yesterday(today)
         for user, chat in _members():

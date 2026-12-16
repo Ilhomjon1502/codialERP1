@@ -54,6 +54,13 @@ def test_nothing_before_time(people):
     assert not Outbox.objects.exists()
 
 
+def test_sunday_silent(people):
+    sunday = datetime.date(2026, 12, 20)
+    daily.tick(at(8, 0, sunday))
+    daily.tick(at(18, 30, sunday))
+    assert not Outbox.objects.exists() and not DailyPlan.objects.exists()
+
+
 def test_morning_asks_once(people):
     daily.tick(at(8, 0))
     daily.tick(at(8, 1))

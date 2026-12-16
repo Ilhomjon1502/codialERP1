@@ -1,6 +1,6 @@
 # Kunlik reja (botda)
 
-Tanlangan xodimdan bot har kuni ikki marta so'raydi (birinchi xodim — marketolog Ergashali, 2026-12-16 dan).
+Tanlangan xodimdan bot har kuni (yakshanbadan tashqari) ikki marta so'raydi (birinchi xodim — marketolog Ergashali, 2026-12-16 dan).
 
 - **08:00** — «Bugun qiladigan ishlaringizni yozing: 1. … 2. …». Javobdagi har bir ish «Topshiriqlar» bo'limiga «Botdan» kategoriyasi bilan tushadi.
 - **18:30** — «Bugun nimalar qildingiz?». Javobga qarab har bir ish **Bajarildi** yoki **Bajarilmadi** bo'ladi; tilga olinmagan ish — Bajarilmadi, rejada yo'q qilingan ish qo'shiladi.
