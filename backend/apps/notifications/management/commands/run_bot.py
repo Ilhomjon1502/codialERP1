@@ -14,6 +14,7 @@ from django.db import close_old_connections
 from apps.calls import auto_sms, ig_audio, rec_watch
 from apps.notifications import ig_leads, reminders, services, webapp
 from apps.notifications.models import TelegramLink
+from apps.tasks import daily
 from apps.tasks import services as tasks
 from apps.voice import services as voice
 
@@ -56,6 +57,7 @@ class Command(BaseCommand):
                     reminders.debt_before_lessons()
                     reminders.demo_before_lessons()
                     tasks.due_reminders()
+                    daily.tick()  # 08:00 — bugungi reja, 18:30 — «Bugun nimalar qildingiz?»
                     reminders.lead_callbacks()
                     reminders.inbox_callbacks()
                     auto_sms.tick()  # avtomatik SMS jadvali (oy boshi, bonus, kelmagan) va muammo haqida Bosh menejerga
@@ -85,6 +87,8 @@ class Command(BaseCommand):
                 log.warning("GURUH chat_id=%s nomi=%s", chat, (msg.get("chat") or {}).get("title"))
             if chat and msg.get("chat", {}).get("type") == "private":
                 close_old_connections()
+                if daily.handle_update(msg):  # kunlik reja / kechki hisobot javobi (DailyPlanMember xodimlar)
+                    continue
                 if voice.handle_update(msg):  # Bosh menejerning ovozli/yozma buyrug'i yoki savoli
                     continue
                 if (msg.get("text") or "").strip().startswith("/instagram"):

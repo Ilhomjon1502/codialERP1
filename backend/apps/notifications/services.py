@@ -50,6 +50,7 @@ EVENT_PERM = {
     "ig_lead": ("leads", "v"),
     "quiz": ("groups", "v"),
     "rec_problem": ("calls", "v"),
+    "daily_plan": ("staffTasks", "v"),
 }
 # Xodim hali tanlamagan bo'lsa — kimga standart holda boradi
 DEFAULT_ROLES = {
@@ -75,6 +76,7 @@ DEFAULT_ROLES = {
     "ig_lead": {R.BOSH_MENEJER, R.MARKETOLOG},  # 2026-11-04: Bosh menejerga; 2026-12-14: marketologga ham (Instagram lidlari va kunlik hisobot)
     "quiz": set(),  # 2026-11-06: test natijasi — standart holda faqat guruh ustozi va yordamchisi (default_users)
     "rec_problem": {R.ADMINISTRATOR, R.ADMINISTRATOR_HISOBCHI, R.BOSH_MENEJER},  # 2026-11-20: Shizuku o'chib, suhbat yozuvi uzilsa — qabul telefonidagi xodimlarga
+    "daily_plan": {R.BOSH_MENEJER},  # 2026-12-16: kunlik reja (botda) — xodim rejasi va kun yakuni Bosh menejerga
 }
 
 

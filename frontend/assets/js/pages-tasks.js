@@ -31,8 +31,9 @@
     async load(p, q) {
       const box = q.box || 'in';
       const status = q.status || 'Ochiq';
+      const api = box === 'bot' ? 'box=all&source=bot' : `box=${box}`;
       const [items, people] = await Promise.all([
-        A.http.get(`/tasks/?box=${box}&status=${encodeURIComponent(status)}${q.q ? `&q=${encodeURIComponent(q.q)}` : ''}`),
+        A.http.get(`/tasks/?${api}&status=${encodeURIComponent(status)}${q.q ? `&q=${encodeURIComponent(q.q)}` : ''}`),
         data.people.length ? data.people : A.http.get('/tasks/people/'),
         A.reloadTaskSummary(),
       ]);
@@ -42,13 +43,13 @@
       const box = q.box || 'in';
       const status = q.status || 'Ochiq';
       const sm = A.S.taskSummary || {};
-      const tabs = [['in', 'Menga berilgan', sm.in_open], ['out', 'Men bergan', sm.out_open], ...(A.isTop() ? [['all', 'Barchasi']] : [])];
+      const tabs = [['in', 'Menga berilgan', sm.in_open], ['out', 'Men bergan', sm.out_open], ...(A.isTop() ? [['all', 'Barchasi']] : []), ['bot', 'Botdan']];
       const url = (o) => `#/tasks?${new URLSearchParams({ box, status, ...(q.q ? { q: q.q } : {}), ...o })}`;
       return `${A.head('Topshiriqlar', "Xodimlar bir-biriga topshiriq beradi; Telegram bot muddatni eslatib turadi", A.can('staffTasks', 'a') ? A.btn('Yangi topshiriq', 'task-new', { icon: 'plus' }) : '')}
         <div class="tabs">${tabs.map(([k, l, n]) => `<a href="${url({ box: k })}" class="${k === box ? 'on' : ''}">${l}${n ? ` <span class="cnt">${n}</span>` : ''}</a>`).join('')}</div>
         <div class="filters">
           <input class="f-input" type="search" data-filter="q" placeholder="Mavzu yoki izoh…" value="${esc(q.q || '')}">
-          <div class="seg">${['Ochiq', 'Bajarildi', 'Bekor qilindi'].map((s) => `<a class="btn sm ${s === status ? 'primary' : 'ghost'}" href="${url({ status: s })}">${s}</a>`).join('')}</div>
+          <div class="seg">${['Ochiq', 'Bajarildi', 'Bajarilmadi', 'Bekor qilindi'].map((s) => `<a class="btn sm ${s === status ? 'primary' : 'ghost'}" href="${url({ status: s })}">${s}</a>`).join('')}</div>
         </div>
         ${box === 'in' && sm.in_overdue ? `<div class="alert danger">${A.icon('alert')}<div><b>${sm.in_overdue} ta topshiriqning muddati o'tgan.</b> Bajarib, «Bajarildi» deb belgilang yoki beruvchi bilan gaplashing.</div></div>` : ''}
         <div class="task-list">${data.items.map(card).join('') || A.empty(status === 'Ochiq' ? (box === 'in' ? "Sizga berilgan ochiq topshiriq yo'q 🎉" : "Ochiq topshiriq yo'q") : "Topshiriq yo'q")}</div>`;
@@ -62,17 +63,19 @@
   });
 
   function card(t) {
-    const tone = t.status === 'Bajarildi' ? 'green' : t.status === 'Bekor qilindi' ? 'gray' : t.overdue ? 'red' : new Date(t.due_at) - new Date() < 864e5 ? 'orange' : 'blue';
-    const badge = t.status === 'Ochiq' ? (t.overdue ? A.badge("Muddati o'tgan", 'red') : A.badge('Ochiq', 'blue')) : A.badge(t.status, t.status === 'Bajarildi' ? 'green' : 'gray');
+    const tone = t.status === 'Bajarildi' ? 'green' : t.status === 'Bajarilmadi' ? 'red' : t.status === 'Bekor qilindi' ? 'gray' : t.overdue ? 'red' : new Date(t.due_at) - new Date() < 864e5 ? 'orange' : 'blue';
+    const badge = t.status === 'Ochiq' ? (t.overdue ? A.badge("Muddati o'tgan", 'red') : A.badge('Ochiq', 'blue')) : A.badge(t.status, t.status === 'Bajarildi' ? 'green' : t.status === 'Bajarilmadi' ? 'red' : 'gray');
+    const cat = t.source === 'bot' ? ` ${A.badge('Botdan', 'orange')}` : '';
     const me = A.S.currentUser;
     return `<div class="task-card tone-${tone}" data-act="task-open" data-id="${t.id}">
-      <div class="task-top"><b>${esc(t.title)}</b>${badge}</div>
+      <div class="task-top"><b>${esc(t.title)}</b><span>${badge}${cat}</span></div>
       ${t.description ? `<div class="task-desc">${esc(t.description)}</div>` : ''}
       <div class="task-meta">
         <span class="t-due">${A.icon('history')} ${fdt(t.due_at)}${t.status === 'Ochiq' ? ` · ${left(t.due_at)}` : ''}</span>
         <span>${A.icon('user')} ${t.assignee === me ? '<b>Siz</b>' : esc(t.assignee_name)} ← ${t.giver === me ? '<b>siz</b>' : esc(t.giver_name)}</span>
         ${t.status === 'Ochiq' ? `<span class="muted">${remindText(t)}</span>` : ''}
         ${t.status === 'Bajarildi' ? `<span class="muted">✅ ${fdt(t.done_at)}${t.done_comment ? ` · ${esc(t.done_comment)}` : ''}</span>` : ''}
+        ${t.status === 'Bajarilmadi' ? `<span class="muted">❌ ${t.done_comment ? esc(t.done_comment) : fdt(t.done_at)}</span>` : ''}
         ${t.status === 'Bekor qilindi' && t.cancel_reason ? `<span class="muted">Sabab: ${esc(t.cancel_reason)}</span>` : ''}
       </div>
       ${t.can_done || t.can_edit ? `<div class="task-actions">

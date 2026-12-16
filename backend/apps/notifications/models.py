@@ -28,6 +28,7 @@ EVENTS = [
     ("ig_lead", "Instagram/Facebook target orqali yangi lid (jadvaldan)"),
     ("quiz", "Talaba botda kurs testini topshirdi (natija)"),
     ("rec_problem", "Suhbat yozuvi to'liq emas: Shizuku'ni tekshiring"),
+    ("daily_plan", "Xodimlarning kunlik rejasi (8:00) va kun yakuni hisoboti (18:30)"),
 ]
 EVENT_KEYS = [k for k, _ in EVENTS]
 

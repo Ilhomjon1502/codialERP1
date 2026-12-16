@@ -28,8 +28,8 @@ class StaffTaskSerializer(serializers.ModelSerializer):
         model = StaffTask
         fields = ["id", "title", "description", "assignee", "assignee_name", "giver", "giver_name", "due_at", "status",
                   "remind_assignee", "remind_giver", "remind_before", "remind_every", "done_at", "done_comment",
-                  "cancelled_at", "cancel_reason", "overdue", "can_edit", "can_done", "assignee_linked", "created_at"]
-        read_only_fields = ["status", "done_at", "done_comment", "cancelled_at", "cancel_reason", "created_at"]
+                  "cancelled_at", "cancel_reason", "source", "overdue", "can_edit", "can_done", "assignee_linked", "created_at"]
+        read_only_fields = ["status", "source", "done_at", "done_comment", "cancelled_at", "cancel_reason", "created_at"]
 
     def _user(self):
         return self.context["request"].user
@@ -68,6 +68,8 @@ class StaffTaskViewSet(AuditedModelViewSet):
             qs = qs.filter(assignee=u)
         elif box == "out":
             qs = qs.filter(created_by=u)
+        if p.get("source"):
+            qs = qs.filter(source=p["source"])
         status = p.get("status") or S.OPEN
         qs = qs.filter(status=status)
         if p.get("q"):
