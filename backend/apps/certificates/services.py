@@ -4,6 +4,7 @@ import datetime
 
 from django.db import IntegrityError, transaction
 from django.db.models import Max
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.core import audit
@@ -94,9 +95,10 @@ def issue(user, items, branch=None):
         if item.get("rename_student") and student and not can(user, "contracts", "e"):
             raise ValidationError({"items": {i: {"rename_student": "Talaba ma'lumotini o'zgartirishga ruxsatingiz yo'q"}}})
         if student and not item.get("force"):
-            old = student_certificates(student, course_name).order_by("number").first()
+            old = student_certificates(student, course_name).order_by("-number").first()  # eng oxirgisi
             if old:
-                dups.append({"index": i, "name": name, "number": old.number, "date": old.date.isoformat()})
+                dups.append({"index": i, "name": name, "number": old.number, "date": old.date.isoformat(), "old_name": old.name, "old_course": old.course_name,
+                             "source": old.source})
         prepared.append((b, student, contract, course, name, course_name, date, bool(item.get("rename_student"))))
     if dups:
         raise Duplicates(dups)
@@ -110,18 +112,36 @@ def issue(user, items, branch=None):
     return created
 
 
-def _create(user, branch, student, contract, course, name, course_name, date, tries=5):
+def _create(user, branch, student, contract, course, name, course_name, date, tries=5, source="", detail="Sertifikat berildi"):
     for attempt in range(tries):
         try:
             with transaction.atomic():
                 cert = Certificate.objects.create(number=next_number(), branch=branch, student=student, contract=contract, course=course, name=name,
-                                                  course_name=course_name, date=date, created_by=user, updated_by=user)
-            audit.log_create(user, cert, detail="Sertifikat berildi")
+                                                  course_name=course_name, date=date, source=source, created_by=user, updated_by=user)
+            audit.log_create(user, cert, detail=detail)
             return cert
         except IntegrityError:  # ikki administrator bir vaqtda — raqam band bo'lib qoldi, keyingisini olamiz
             if attempt == tries - 1:
                 raise
     raise RuntimeError("unreachable")
+
+
+def issue_for_bot(student, contract, course, name, date=None):
+    """Mijozlar botidan: o'quvchi testdan o'tib, ismini botda tasdiqlagach sertifikat AVTOMATIK beriladi (xodim ishtirokisiz).
+    Qaytaradi: (sertifikat, yangi_berildimi). Shu kurs bo'yicha sertifikat bor bo'lsa — yangisi berilmaydi, borini qaytaradi (tugmani ikki marta bosish himoyasi)."""
+    old = student_certificates(student, course.name).order_by("-number").first()
+    if old:
+        return old, False
+    lost = pdf.missing_assets()
+    if lost:
+        raise pdf.AssetsMissing(f"Sertifikat shabloni o'rnatilmagan ({', '.join(lost)})")
+    name = pdf.clean(name)
+    if not 3 <= len(name) <= NAME_MAX:
+        raise ValidationError({"name": f"Ism familiya kamida 3, ko'pi bilan {NAME_MAX} belgi bo'lsin"})
+    branch = contract.branch if contract else student.branch
+    cert = _create(None, branch, student, contract, course, name, course.name, date or timezone.localdate(), source=Certificate.Source.BOT,
+                   detail="Sertifikat testdan o'tgach, botda tasdiqlangan ism bilan avtomatik berildi")
+    return cert, True
 
 
 def pdf_bytes(cert):

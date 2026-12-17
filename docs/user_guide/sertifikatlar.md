@@ -10,13 +10,20 @@ Eski «sertifikat» dasturi (Django admin, `main_certificate`) o'rniga ERP'ning 
 4. Qatordagi **👁** — PDF ko'rinishi pastda chiqadi. Raqam hali yo'q («№ ___»).
 5. **«✅ Tasdiqlash va raqam berish»** — raqamlar ketma-ket beriladi. Keyin PDF'ni ochish yoki yuklab olish mumkin (Sertifikatlar ro'yxatida ham).
 6. «Talaba kartochkasidagi ism va familiyani ham shunga o'zgartirish» belgisi: ism tez to'g'rilanadi (birinchi so'z — ism, qolgani — familiya; sharif tegilmaydi). Belgilanmasa, faqat sertifikatdagi ism o'zgaradi — kartochka o'zgarmaydi.
-7. Talabaga shu kurs bo'yicha sertifikat avval berilgan bo'lsa, tizim ogohlantiradi; «Ha» desangiz yangisi beriladi.
+7. **Avval sertifikati borlar uchun so'rov oynasi:** «Tasdiqlash» bosilganda, talabaga shu kurs bo'yicha sertifikat avval berilgan bo'lsa (masalan, o'quvchi testdan o'tib botda o'zi tayyorlagan bo'lsa), oyna chiqadi. Har bir talaba uchun siz hal qilasiz: **eski sertifikatdagi ism bilan** yangisini berish, **hozir yozgan ismingiz bilan** berish yoki **bermaslik** (standart). Hech narsa siz tanlamaguncha berilmaydi. Yangi sertifikatga yangi raqam beriladi, eskisi o'chmaydi.
 
 Berilgan sertifikatdagi ism va kurs **sertifikatning o'z nusxasi**: keyin talaba kartochkasi o'zgarsa ham, chiqarilgan sertifikat o'zgarmaydi.
 
 ## Tuzatish va o'chirish
 
 Faqat **Admin va Bosh menejer** (Sertifikatlar ro'yxatida ✎ va 🗑). Raqam o'zgarmaydi, PDF yangi qiymatlar bilan qayta yasaladi. O'chirilgan raqam qayta berilmaydi, talaba botdan ham yuklab ololmaydi. Hammasi Audit tarixiga yoziladi.
+
+## Testdan o'tgach avtomatik (mijozlar boti)
+
+O'quvchi botda kurs testidan o'tsa (kamida 60%), bot sertifikatdagi ism familiyani ko'rsatib so'raydi: **«✅ Ha, to'g'ri»** — sertifikat shu zahoti avtomatik beriladi va PDF shu chatga keladi (xodim ishtirok etmaydi). **«✏️ Yo'q, tuzataman»** — o'quvchi ism familiyasini yozadi, bot yana tasdiqlatadi (5 marta noto'g'ri yozsa, administratorga yo'naltiradi). Talaba kartochkasi o'zgarmaydi — faqat sertifikatdagi ism.
+- Bunday sertifikat ro'yxatda **🤖 Botdan** deb belgilanadi. Ismda xato bo'lsa, Admin yoki Bosh menejer ✎ bilan tuzatadi (raqam o'zgarmaydi).
+- O'quvchi taklifni e'tiborsiz qoldirsa, «🎓 Sertifikat» tugmasini bosganda so'rov qayta chiqadi.
+- Shu kurs bo'yicha sertifikat allaqachon bor bo'lsa, bot yangisini bermaydi.
 
 ## Telegram botdan yuklab olish (mijozlar boti)
 

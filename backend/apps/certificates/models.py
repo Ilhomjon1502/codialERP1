@@ -8,6 +8,10 @@ from apps.core.models import BaseModel
 
 
 class Certificate(BaseModel):
+    class Source(models.TextChoices):
+        STAFF = "", "Xodim"
+        BOT = "bot", "Botdan"  # o'quvchi testdan o'tib, ismini botda tasdiqlagach avtomatik berilgan
+
     number = models.PositiveIntegerField("Raqami", unique=True)  # o'chirilganlarni ham o'z ichiga oladi — raqam qayta berilmaydi
     branch = models.ForeignKey("references.Branch", on_delete=models.PROTECT, related_name="certificates")
     student = models.ForeignKey("crm.Student", null=True, blank=True, on_delete=models.SET_NULL, related_name="certificates", verbose_name="Talaba")
@@ -16,6 +20,7 @@ class Certificate(BaseModel):
     name = models.CharField("Ism familiya (sertifikatda)", max_length=120)
     course_name = models.CharField("Kurs nomi (sertifikatda)", max_length=120)
     date = models.DateField("Sana (sertifikatda)")
+    source = models.CharField("Qanday berilgan", max_length=8, choices=Source.choices, default="", blank=True)
 
     class Meta:
         verbose_name = "Sertifikat"

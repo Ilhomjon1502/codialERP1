@@ -408,7 +408,12 @@ def finish(at, timed_out=False, now=None):
             acc.state = {}
             acc.save(update_fields=["state"])
         _notify(at)
-    return [bot.Reply(t) for t in result_texts(at)]
+    replies = [bot.Reply(t) for t in result_texts(at)]
+    if passed(at):
+        from . import certs
+
+        replies += certs.offer(at)  # testdan o'tdi — sertifikatdagi ism familiyani tasdiqlatamiz (2026-12-17)
+    return replies
 
 
 def _notify(at):
@@ -438,7 +443,7 @@ def tick(now=None):
             replies = finish(at, timed_out=True, now=now)
             if at.account_id:
                 for i, r in enumerate(replies):
-                    bot.queue(at.account, r.text, kind="Test", key=f"quiz-timeout:{at.pk}:{i}")
+                    bot.queue(at.account, r.text, kind="Test", key=f"quiz-timeout:{at.pk}:{i}", markup=r.markup)  # tugmalar (ism tasdig'i) yo'qolmasin
             n += 1
         except Exception:  # noqa: BLE001 — bitta test boshqasini to'xtatmasin
             log.exception("Test yakunlanmadi: %s", at.pk)

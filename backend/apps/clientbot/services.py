@@ -255,6 +255,8 @@ def handle_message(chat_id, text="", username="", first_name="", *, photo_id="",
         return contract_verify(acc, text)
     if (acc.state or {}).get("step") == "referrer" and text and not text.startswith("/"):
         return referrer_search(acc, text)
+    if (acc.state or {}).get("step") == "certname" and text and not text.startswith("/"):  # testdan o'tgach: sertifikatdagi ism familiyani to'g'rilash
+        return certs.name_typed(acc, text)
     if CODE_RE.match(text.upper()):
         return link(acc, text.upper())
     m = CONTRACT_RE.match(text)

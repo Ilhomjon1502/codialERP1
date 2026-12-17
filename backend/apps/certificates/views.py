@@ -34,8 +34,8 @@ class CertificateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Certificate
         fields = ["id", "number", "name", "course_name", "date", "branch", "student", "contract", "contract_number", "course", "group_name",
-                  "created_by_name", "created_at", "imported"]
-        read_only_fields = ["number", "branch", "student", "contract", "course", "created_at"]
+                  "created_by_name", "created_at", "imported", "source"]
+        read_only_fields = ["number", "branch", "student", "contract", "course", "created_at", "source"]
 
     def get_group_name(self, c):
         g = c.contract.group if c.contract_id else None
@@ -136,7 +136,8 @@ class CertificateViewSet(AuditedModelViewSet):
         contracts = list(qs)
         certs = {}
         for c in Certificate.objects.filter(student__in=[c.student_id for c in contracts]).order_by("number"):
-            certs.setdefault(c.student_id, []).append({"number": c.number, "date": c.date.isoformat(), "course_name": c.course_name, "course": str(c.course_id or "")})
+            certs.setdefault(c.student_id, []).append({"number": c.number, "date": c.date.isoformat(), "name": c.name, "course_name": c.course_name,
+                                                       "course": str(c.course_id or ""), "source": c.source})
         rows = []
         for c in contracts:
             st = c.student

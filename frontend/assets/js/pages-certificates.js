@@ -26,7 +26,7 @@
       const warn = sum.assets_ok ? '' : `<div class="alert warn">${A.icon('alert')}<div><b>Sertifikat shabloni serverda o'rnatilmagan</b> (${esc(sum.assets_missing.join(', '))}), shuning uchun sertifikat berib bo'lmaydi. Dasturchiga ayting: <code>certificate_assets</code> buyrug'i.</div></div>`;
       const table = A.table([
         { h: '№', cls: 'num', f: (c) => `<b>${c.number}</b>` },
-        { h: 'Ism familiya', f: (c) => `${esc(c.name)}${c.imported ? ` <span class="muted small" title="Eski sertifikat dasturidan ko'chirilgan">· eski</span>` : ''}` },
+        { h: 'Ism familiya', f: (c) => `${esc(c.name)}${c.imported ? ` <span class="muted small" title="Eski sertifikat dasturidan ko'chirilgan">· eski</span>` : ''}${c.source === 'bot' ? ` ${A.badge('🤖 Botdan', 'orange')}` : ''}` },
         { h: 'Kurs', f: (c) => esc(c.course_name) },
         { h: 'Sana', f: (c) => fd(c.date) },
         { h: 'Shartnoma', f: (c) => (c.contract ? `<a href="#/contracts/${c.contract}">№${c.contract_number}</a><br><small class="muted">${esc(c.group_name)}</small>` : '<span class="muted">—</span>') },
@@ -103,7 +103,7 @@
           const d = dupOf(r);
           const badge = r.status ? A.badge(r.status === 'Nofaol' && r.stop_reason ? `Tugagan: ${r.stop_reason}` : r.status, r.status === 'Faol' ? 'green' : r.status === 'Nofaol' ? 'gray' : 'blue') : '';
           return `<tr class="${r.on ? '' : 'off'}"><td data-label=""><input type="checkbox" data-f="on" data-i="${i}" ${r.on ? 'checked' : ''}></td>
-            <td data-label="Talaba">${r.contract ? `${esc(r.student_name)}<br>${badge}` : '<span class="muted">Qo\'lda</span>'}${d ? `<br><small class="t-orange">⚠ № ${d.number} (${fd(d.date)}) berilgan</small>` : ''}${(r.existing || []).length && !d ? `<br><small class="muted">Oldingi: ${r.existing.map((e) => `№${e.number}`).join(', ')}</small>` : ''}</td>
+            <td data-label="Talaba">${r.contract ? `${esc(r.student_name)}<br>${badge}` : '<span class="muted">Qo\'lda</span>'}${d ? `<br><small class="t-orange">⚠ № ${d.number} (${fd(d.date)}) berilgan${d.source === 'bot' ? ' · botdan' : ''}</small>` : ''}${(r.existing || []).length && !d ? `<br><small class="muted">Oldingi: ${r.existing.map((e) => `№${e.number}`).join(', ')}</small>` : ''}${d && d.name && d.name.toLowerCase() !== (r.name || '').trim().toLowerCase() ? `<br><small class="muted">eski sertifikatda: «${esc(d.name)}»${d.source === 'bot' ? ' 🤖' : ''}</small>` : ''}</td>
             <td data-label="Ism familiya"><input class="f-input sm" data-f="name" data-i="${i}" value="${esc(r.name)}" maxlength="120" placeholder="Ism Familiya"></td>
             <td data-label="Kurs"><input class="f-input sm" data-f="course_name" data-i="${i}" value="${esc(r.course_name)}" maxlength="120" list="cert-courses" placeholder="Kurs nomi"></td>
             <td data-label="Sana"><input class="f-input sm" type="date" data-f="date" data-i="${i}" value="${esc(r.date)}"></td>
@@ -162,20 +162,25 @@
     if (bad) { err.textContent = `«${bad.r.student_name || bad.r.name || 'Qo\'lda kiritilgan'}»: ism, kurs va sanani to'ldiring`; return; }
     err.textContent = '';
     const force = new Set();
+    const skip = new Set();
+    const nameFor = new Map();
     const send = async () => {
-      const items = chosen.map(({ r, i }) => ({ contract: r.contract, name: r.name, course_name: r.course_name, date: r.date, force: force.has(i), rename_student: st.rename && !!r.contract }));
+      const items = chosen.filter(({ i }) => !skip.has(i)).map(({ r, i }) => ({ contract: r.contract, name: nameFor.get(i) || r.name, course_name: r.course_name, date: r.date, force: force.has(i), rename_student: st.rename && !!r.contract }));
+      if (!items.length) { A.toast('Hech qaysi sertifikat berilmadi'); return null; }
       el.disabled = true;
       try {
         return await A.http.post('/certificates/issue/', { items });
       } catch (e) {
         el.disabled = false;
         if (e.status === 409 && e.data && e.data.code === 'duplicate') {
-          const lines = e.data.duplicates.map((d) => `• ${esc(d.name)} — № ${d.number} (${fd(d.date)})`).join('<br>');
-          if (await A.confirm(`Bu talabalarga shu kurs bo'yicha sertifikat <b>avval berilgan</b>:<br>${lines}<br><br>Baribir yangisini beraymi?`, 'Ha, yangisini berish')) {
-            e.data.duplicates.forEach((d) => force.add(chosen[d.index].i));
-            return send();
+          const dec = await askDuplicates(e.data.duplicates);
+          if (!dec) return null;
+          for (const d of e.data.duplicates) {
+            const { i } = chosen[d.index];
+            if (dec[d.index] === 'skip') skip.add(i);
+            else { force.add(i); if (dec[d.index] === 'old') nameFor.set(i, d.old_name); }
           }
-          return null;
+          return send();
         }
         err.textContent = e.data && e.data.items ? A.errText(Object.values(e.data.items)[0], e.status) : e.message;
         return null;
@@ -187,6 +192,46 @@
     done(made);
     A.refresh();
   };
+
+  /* Avval sertifikati borlar uchun so'rov oynasi: xodim har biri uchun hal qiladi —
+     eski sertifikatdagi ism bilan yangisini berish, hozir yozilgan ism bilan berish yoki bermaslik. Qaytaradi: {index: 'old'|'new'|'skip'} yoki null (bekor). */
+  function askDuplicates(dups) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const same = (d) => d.old_name.trim().toLowerCase() === d.name.trim().toLowerCase();
+      const row = (d) => `<div class="cert-dup" data-d="${d.index}">
+        <div><b>${esc(d.name)}</b> — avval <b>№ ${d.number}</b> berilgan (${fd(d.date)})${d.source === 'bot' ? ' · 🤖 botdan (o\'quvchi o\'zi tasdiqlagan)' : ''}</div>
+        <label class="chk"><input type="radio" name="dup${d.index}" value="skip" checked> Yangisi berilmasin</label>
+        ${same(d) ? `<label class="chk"><input type="radio" name="dup${d.index}" value="new"> Baribir yana bitta berilsin (ism o'sha: «${esc(d.name)}»)</label>`
+          : `<label class="chk"><input type="radio" name="dup${d.index}" value="old"> Eski sertifikatdagi ism bilan: <b>«${esc(d.old_name)}»</b></label>
+             <label class="chk"><input type="radio" name="dup${d.index}" value="new"> Hozir yozilgan ism bilan: <b>«${esc(d.name)}»</b></label>`}
+      </div>`;
+      const m = A.modal({
+        title: 'Sertifikati bor talabalar', wide: true,
+        body: `<p>Bu talabalarga shu kurs bo'yicha sertifikat <b>avval berilgan</b>. Har biri uchun qaror qiling. Yangi sertifikatga yangi raqam beriladi.</p>
+          <p class="small muted">Hammasiga: <a href="#" data-bulk="old">eski ism</a> · <a href="#" data-bulk="new">hozirgi ism</a> · <a href="#" data-bulk="skip">bermaslik</a></p>${dups.map(row).join('')}`,
+        footer: '<button class="btn ghost" data-close>Bekor qilish</button><button class="btn primary" data-dup-ok>Davom etish</button>',
+        onClose: () => { if (!settled) resolve(null); },
+      });
+      m.el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-bulk]');
+        if (b) {
+          e.preventDefault();
+          m.el.querySelectorAll('.cert-dup').forEach((box) => {
+            const r = box.querySelector(`input[value="${b.dataset.bulk}"]`) || box.querySelector('input[value="new"]');
+            if (r) r.checked = true;
+          });
+        }
+        if (e.target.closest('[data-dup-ok]')) {
+          const dec = {};
+          m.el.querySelectorAll('.cert-dup').forEach((box) => { dec[box.dataset.d] = box.querySelector('input:checked').value; });
+          settled = true;
+          m.close();
+          resolve(dec);
+        }
+      });
+    });
+  }
 
   function done(made) {
     const botNote = made.some((c) => c.student) ? "<p class=\"muted small\">Talaba (yoki vasiy) Telegram botda <b>🎓 Sertifikat</b> tugmasini bosib PDF'ni o'zi yuklab oladi (botga ulangan bo'lsa).</p>" : '';

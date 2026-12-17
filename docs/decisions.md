@@ -264,3 +264,10 @@
 - **Botdan yuklab olish (buyurtmachi):** mijozlar botida «🎓 Sertifikat» tugmasi; faqat botga ulangan talabaning (`Certificate.student`) sertifikati. Eski ko'chirilgan sertifikatlar talabaga **bog'lanmadi**: faqat ism matni bor, ismdosh boshqa odamga sertifikat ulanib qolishi maxfiylik buzilishi bo'lardi. Talabaga avtomatik xabar yuborilmaydi (so'ralmagan).
 - **PDF:** `pypdf` (yangi bog'liqlik) shablon ustiga `reportlab` bilan yozadi; eski dastur dizayni va koordinatalari saqlangan, uzun ism/kurs sig'adi (shrift kichrayadi), `ʻ ʼ ‘ ’` apostroflari `'` ga keltiriladi (shriftda yo'q).
 
+## 2026-12-17 — Sertifikat: testdan o'tgach botda ism tasdig'i va avtomatik berish; takror so'rov oynasi
+
+- **Qaror (buyurtmachi):** o'quvchi kurs testidan o'tsa (`quiz.passed`, ≥60%), bot sertifikatdagi ism familiyani tasdiqlatadi; «to'g'ri» — sertifikat **avtomatik** (xodimsiz) beriladi va PDF chatga yuboriladi; «yo'q» — o'quvchi ismni yozadi, bot yana tasdiqlatadi. Faqat sertifikatdagi ism o'zgaradi, talaba kartochkasi emas.
+- **Nazorat:** bunday sertifikat `Certificate.source = "bot"` («🤖 Botdan»), audit'da foydalanuvchisiz, sababi yoziladi. Ism tekshiruvi: 2–4 so'z, faqat harf (' va - ichida mumkin), ko'pi 60 belgi; hammasi kichik yoki KATTA harf bo'lsa bosh harflarga keltiriladi. Ism 5 marta noto'g'ri yozilsa — administratorga yo'naltiriladi. Tuzatishni (xato ism) faqat Admin va Bosh menejer qiladi.
+- **Takror himoyasi:** shu kurs nomi bilan sertifikat bo'lsa bot yangisini bermaydi (tugmani ikki marta bosish ham xavfsiz). Taklif e'tiborsiz qolsa, «🎓 Sertifikat» tugmasi qayta so'raydi. Vaqt tugab yakunlangan test ham, ball yetarli bo'lsa, o'tgan hisoblanadi; navbatga qo'yilgan natijada tugmalar saqlanadi.
+- **Xodim uchun so'rov oynasi (buyurtmachi):** sertifikat tayyorlashda talabada shu kurs bo'yicha sertifikat bor bo'lsa (asosan botdan berilgan), «Tasdiqlash» oynasi har talaba uchun so'raydi: eski sertifikatdagi ism bilan yangisi / hozir yozilgan ism bilan yangisi / bermaslik (standart). Hech narsa xodim tanlamaguncha berilmaydi; eski sertifikat saqlanadi, yangisiga yangi raqam beriladi. 409 javobida `old_name`, `source` bor.
+

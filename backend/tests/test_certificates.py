@@ -18,6 +18,7 @@ from apps.clientbot import services as bot
 from apps.core.models import AuditLog
 from tests.test_clientbot import on  # noqa: F401 — fixtures
 from tests.test_clientbot_delivery import link_phone
+from tests.test_clientbot_quiz import run, sent_one
 from tests.test_sms_auto import env  # noqa: F401 — fixtures
 
 pytestmark = pytest.mark.django_db
@@ -99,6 +100,7 @@ def test_duplicate_is_blocked_unless_forced(env, api):  # noqa: F811
     assert issue(cl, item(c)).status_code == 201
     r = issue(cl, item(c, course="kompyuter SAVODXONLIGI"))  # harf katta-kichikligi farqsiz
     assert r.status_code == 409 and r.json()["code"] == "duplicate" and r.json()["duplicates"][0]["number"] == 1
+    assert r.json()["duplicates"][0]["old_name"] == "Maqsudbek Turg'unaliyev" and r.json()["duplicates"][0]["source"] == ""
     assert Certificate.objects.count() == 1
     assert issue(cl, item(c, force=True)).json()[0]["number"] == 2
 
@@ -300,3 +302,117 @@ def test_bot_sends_document_through_client_token(env, api, on, monkeypatch):  # 
     link_phone(st, st.phone1, 80)
     Command.send(80, bot.handle_message(80, "🎓 Sertifikat"))
     assert sent and sent[0][0] == 80 and sent[0][2] == b"%PDF" and "№ 1" in sent[0][3]
+
+
+# ---------- testdan o'tgach: botda ism tasdig'i va avtomatik sertifikat (2026-12-17) ----------
+
+
+def btn_data(reply):
+    return [b["callback_data"] for row in reply.markup["inline_keyboard"] for b in row]
+
+
+def test_passing_quiz_offers_name_confirmation_failing_does_not(env, api, on):  # noqa: F811
+    st, c, at = sent_one(env, api, chat=31)
+    rep = run(31, at)
+    offer = rep[-1]
+    assert "Muhsinjon Karimov1" in offer.text and "to'g'ri yozilganmi" in offer.text
+    assert btn_data(offer) == [f"ce:ok:{at.pk}", f"ce:no:{at.pk}"]
+    assert not Certificate.objects.exists()  # tasdiqlanmaguncha berilmaydi
+
+    st2, c2 = student_contract(env, 2)
+    link_phone(st2, st2.phone1, 32)
+    r = api(env["group"].teacher).post(f"/api/v1/contracts/{c2.pk}/quiz/", {}, format="json")
+    assert r.status_code == 201
+    from apps.clientbot.models import QuizAttempt
+
+    at2 = QuizAttempt.objects.get(student=st2)
+    rep2 = run(32, at2, wrong=range(20))
+    assert not any(r.markup and "ce:" in str(r.markup) for r in rep2)  # o'tmagan: taklif yo'q
+
+
+def test_confirming_name_issues_certificate_automatically_and_sends_pdf(env, api, on):  # noqa: F811
+    st, c, at = sent_one(env, api, chat=33)
+    run(33, at)
+    ans, replies = bot.handle_callback(33, f"ce:ok:{at.pk}")
+    assert ans == "✅" and replies[0].done and "Muhsinjon Karimov1" in replies[0].text
+    doc = replies[1]
+    assert doc.doc and doc.doc[1].startswith(b"%PDF") and "Sertifikatingiz tayyor" in doc.text
+    cert = Certificate.objects.get()
+    assert (cert.name, cert.course_name, cert.source, cert.student_id, cert.number) == ("Muhsinjon Karimov1", "Kompyuter savodxonligi", "bot", st.pk, 1)
+    assert cert.contract_id == c.pk and cert.created_by_id is None
+    # tugma ikki marta bosilsa ham ikkinchi sertifikat berilmaydi
+    ans, replies = bot.handle_callback(33, f"ce:ok:{at.pk}")
+    assert Certificate.objects.count() == 1 and "avval tayyorlangan" in replies[1].text
+    assert api(env["user"]).get(URL).json()["results"][0]["source"] == "bot"
+
+
+def test_student_corrects_name_then_confirms(env, api, on):  # noqa: F811
+    st, c, at = sent_one(env, api, chat=34)
+    run(34, at)
+    ans, replies = bot.handle_callback(34, f"ce:no:{at.pk}")
+    assert replies[0].done and "yozib yuboring" in replies[1].text
+    assert bot.BotAccount.objects.get(chat_id=34).state["step"] == "certname"
+    assert "birga yozing" in bot.handle_message(34, "Muhsin")[0].text  # bitta so'z
+    assert "Faqat harflar" in bot.handle_message(34, "Muhsin 123")[0].text
+    rep = bot.handle_message(34, "muhsinjon QARIMOV")  # kichik/KATTA aralash emas — to'liq kichik yoki katta bo'lsa tuzatiladi; aralash — o'zi yozganidek
+    assert "muhsinjon QARIMOV" in rep[0].text
+    rep = bot.handle_message(34, "MUHSINJON O'KTAMOV")
+    assert "Muhsinjon O&#x27;ktamov" in rep[0].text and btn_data(rep[0]) == [f"ce:ok:{at.pk}", f"ce:no:{at.pk}"]
+    assert not Certificate.objects.exists()
+    ans, replies = bot.handle_callback(34, f"ce:ok:{at.pk}")
+    cert = Certificate.objects.get()
+    assert cert.name == "Muhsinjon O'ktamov" and cert.source == "bot" and replies[1].doc
+    assert bot.BotAccount.objects.get(chat_id=34).state == {}
+    st.refresh_from_db()
+    assert st.first_name == "Muhsinjon" and st.last_name == "Karimov1"  # talaba kartochkasi o'zgarmaydi
+
+
+def test_name_typing_gives_up_after_too_many_bad_tries(env, api, on):  # noqa: F811
+    _, _, at = sent_one(env, api, chat=35)
+    run(35, at)
+    bot.handle_callback(35, f"ce:no:{at.pk}")
+    for _ in range(4):
+        assert "Faqat harflar" in bot.handle_message(35, "x1 y2")[0].text
+    assert "administratoriga murojaat" in bot.handle_message(35, "x1 y2")[0].text
+    assert bot.BotAccount.objects.get(chat_id=35).state == {} and not Certificate.objects.exists()
+
+
+def test_certificate_button_reoffers_confirmation_if_ignored(env, api, on):  # noqa: F811
+    _, _, at = sent_one(env, api, chat=36)
+    run(36, at)  # taklif e'tiborsiz qoldirildi
+    rep = bot.handle_message(36, "🎓 Sertifikat")
+    assert len(rep) == 1 and "to'g'ri yozilganmi" in rep[0].text
+    bot.handle_callback(36, f"ce:ok:{at.pk}")
+    rep = bot.handle_message(36, "🎓 Sertifikat")
+    assert len(rep) == 1 and rep[0].doc  # endi faqat PDF
+
+
+def test_other_account_cannot_confirm_someone_elses_attempt(env, api, on):  # noqa: F811
+    _, _, at = sent_one(env, api, chat=37)
+    run(37, at)
+    other, _ = student_contract(env, 2)
+    link_phone(other, other.phone1, 38)
+    assert bot.handle_callback(38, f"ce:ok:{at.pk}") == ("Topilmadi", [])
+    assert not Certificate.objects.exists()
+
+
+def test_no_offer_when_certificate_already_issued_by_staff(env, api, on):  # noqa: F811
+    st, c, at = sent_one(env, api, chat=39)
+    issue(api(env["user"]), item(c, name="Muhsinjon Karimov1"))
+    rep = run(39, at)
+    assert not any(r.markup and "ce:" in str(r.markup) for r in rep)
+
+
+def test_timed_out_quiz_keeps_buttons_in_queued_result(env, api, on):  # noqa: F811
+    from apps.clientbot import quiz
+    from apps.clientbot.models import ClientOutbox, QuizAttempt
+
+    st, c, at = sent_one(env, api, chat=40)
+    bot.handle_callback(40, f"qz:go:{at.pk}")
+    at.refresh_from_db()
+    for i, q in enumerate(at.questions[:15]):  # 15/20 = 75% — o'tadi; qolgani vaqt tugagach xato hisoblanadi
+        bot.handle_callback(40, f"qz:a:{at.pk}:{i}:{q['correct']}")
+    QuizAttempt.objects.filter(pk=at.pk).update(started_at=datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC))
+    quiz.tick()
+    m = ClientOutbox.objects.filter(kind="Test", text__contains="to'g'ri yozilganmi").get()
+    assert m.markup and "ce:ok:" in str(m.markup)
