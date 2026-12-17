@@ -39,8 +39,9 @@ SECTIONS = [
     ("exchange", "Pul ayirboshlash"), ("accounts", "G'aznalar"), ("evaluations", "Baholash"),
     ("parentCalls", "Ota-onalar bilan aloqa"), ("settings", "Sozlamalar"),
     ("ai", "AI yordamchi"), ("audit", "Audit tarixi"), ("staffTasks", "Topshiriqlar"),
-    ("calls", "Qo'ng'iroqlar"), ("sms", "SMS"), ("clientbot", "Telegram bot (mijozlar)"),
+    ("calls", "Qo'ng'iroqlar"), ("sms", "SMS"), ("clientbot", "Telegram bot (mijozlar)"), ("kkn", "Kompyuterlar (KKN)"),
     ("founderReport", "Kunlik hisobot (asoschi)"), ("call_audio", "Suhbat yozuvlarini eshitish"), ("stats", "Statistika"),
+    ("certificates", "Sertifikatlar"),
 ]
 SECTION_KEYS = [k for k, _ in SECTIONS]
 
@@ -73,8 +74,10 @@ _MATRIX = {
     "calls": {"AD": "vaed", "BM": "vaed", "FM": "ve", "A": "ve", "AH": "ve", "M": "ve", "AS": "v"},
     "sms": {"AD": "vaed", "BM": "vaed", "FM": "vaed", "A": "vae", "AH": "vae", "H": "v", "AS": "v"},
     "clientbot": {"AD": "vaed", "BM": "vaed", "FM": "ve", "A": "ve", "AH": "ve", "M": "v", "AS": "v"},
+    "kkn": {"AD": "vaed", "BM": "vaed", "AS": "v"},  # kompyuter nazorati (2026-11-24): Admin va Bosh menejer boshqaradi, asoschi faqat ko'radi; boshqa rolga Bosh menejer o'zi beradi
     "call_audio": {"AD": "v", "BM": "v", "M": "v", "AS": "v"},  # suhbat yozuvi shaxsiy ma'lumot: boshqa rolga Bosh menejer o'zi beradi (2026-11-18)
     "stats": {"AD": "v", "BM": "v", "M": "v", "AS": "v"},  # statistika (2026-12-14): foydadan ajratildi; pul qismi baribir «profit» ruxsatiga bog'liq
+    "certificates": {"AD": "vaed", "BM": "vaed", "FM": "va", "A": "va", "AH": "va", "AS": "v"},  # sertifikat berish (2026-12-17): tuzatish va o'chirish faqat Admin va Bosh menejer
     "founderReport": {"AS": "v"},  # asoschi: tizimda hamma narsani ko'radi (faqat ko'rish), botga esa faqat kunlik hisobot keladi (2026-10-25)
 }
 DEFAULT_PERMISSIONS = {

@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 989f531..34295c6 100644
+index 989f531..855216a 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -61,12 +61,12 @@ android {
@@ -13,8 +13,8 @@ index 989f531..34295c6 100644
          // Keep theses two values hard-coded here and update them per version. (To keep F-Droid compatibility since their parser is very basic)
 -        versionCode = 20
 -        versionName = "2.0.0"
-+        versionCode = 60
-+        versionName = "6.0-root"
++        versionCode = 63
++        versionName = "6.3-root"
      }
      signingConfigs {
          // Signing config for CI environments.
@@ -30,7 +30,7 @@ index 989f531..34295c6 100644
       * Local Hidden Stubs for Android Framework (IContentProvider, etc)
       * This is a compile-time only dependency to satisfy the compiler for hidden Android framework types.
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
-index 18a8164..3a08218 100644
+index 18a8164..e67f817 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
 @@ -38,12 +38,23 @@
@@ -66,28 +66,25 @@ index 18a8164..3a08218 100644
              </intent-filter>
          </activity>
  
-@@ -121,6 +131,128 @@
+@@ -121,6 +131,125 @@
              </intent-filter>
          </receiver>
  
 +
 +        <!-- ================= Codial qo'ng'iroqlar (uz.codial.calls) ================= -->
++        <!-- 6.3: bitta ikonka. Bu — «Ilova sozlamalari» ekrani (ERP bilan ulash, ruxsatlar); unga terish oynasidagi ⋮ menyusi orqali kiriladi,
++             ulanmagan bo'lsa terish oynasi uni o'zi ochadi. -->
 +        <activity
 +            android:name="uz.codial.calls.MainActivity"
-+            android:exported="true"
-+            android:label="Codial qo'ng'iroqlar"
-+            android:theme="@android:style/Theme.Material.Light.DarkActionBar">
-+            <intent-filter>
-+                <action android:name="android.intent.action.MAIN" />
-+                <category android:name="android.intent.category.LAUNCHER" />
-+            </intent-filter>
-+        </activity>
++            android:exported="false"
++            android:label="Codial qo'ng'iroqlar — sozlamalar"
++            android:theme="@android:style/Theme.Material.Light.DarkActionBar" />
 +
 +        <!-- Asosiy qo'ng'iroq ilovasi: terish oynasi, qo'ng'iroq ekrani (ERP kartasi bilan), tizim xizmati -->
 +        <activity
 +            android:name="uz.codial.calls.phone.DialerActivity"
 +            android:exported="true"
-+            android:label="Codial telefon"
++            android:label="Codial qo'ng'iroqlar"
 +            android:launchMode="singleTask"
 +            android:theme="@android:style/Theme.Material.Light.NoActionBar"
 +            android:windowSoftInputMode="adjustResize">
@@ -195,8 +192,23 @@ index 18a8164..3a08218 100644
          <provider
              android:name="rikka.shizuku.ShizukuProvider"
              android:authorities="${applicationId}.shizuku"
+diff --git a/app/src/main/aidl/com/kitsumed/shizucallrecorder/IRecordingCallback.aidl b/app/src/main/aidl/com/kitsumed/shizucallrecorder/IRecordingCallback.aidl
+index cd0320c..48be37e 100644
+--- a/app/src/main/aidl/com/kitsumed/shizucallrecorder/IRecordingCallback.aidl
++++ b/app/src/main/aidl/com/kitsumed/shizucallrecorder/IRecordingCallback.aidl
+@@ -15,4 +15,9 @@ interface IRecordingCallback {
+     void onRecordingFailure(
+         in RecordingFailure error
+     );
++
++    /**
++     * CODIAL (6.2): yozuv holati. 0 = ovoz oqimi normal, 1 = oqim qotdi/uzildi va qayta ochilmoqda.
++     */
++    void onRecordingStatus(int status);
+ }
+\ No newline at end of file
 diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/ShizuApplication.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/ShizuApplication.kt
-index 4ca8975..e366c78 100644
+index 4ca8975..e30fa3d 100644
 --- a/app/src/main/java/com/kitsumed/shizucallrecorder/ShizuApplication.kt
 +++ b/app/src/main/java/com/kitsumed/shizucallrecorder/ShizuApplication.kt
 @@ -19,6 +19,8 @@ class ShizuApplication : Application() {
@@ -208,6 +220,43 @@ index 4ca8975..e366c78 100644
          // Sync configurations down to PackageManager mapping immediately on launch
          CallDetectionOrchestrator(applicationContext).syncComponents()
      }
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/data/AppPreferences.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/data/AppPreferences.kt
+index b2d27fe..e1e4039 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/data/AppPreferences.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/data/AppPreferences.kt
+@@ -290,13 +290,14 @@ class AppPreferences(context: Context) {
+     // -------- Automation --------
+ 
+     /** Checks if auto-recording for incoming calls is enabled. */
+-    fun isAutoRecordIncomingEnabled() = getBoolean(Key.AUTO_RECORD_INCOMING, DefaultsValue.AUTO_RECORD_INCOMING)
++    // CODIAL (6.2): suhbat HAR DOIM yoziladi — o'chirib, kontaktni chetlab bo'lmaydi (sozlama saqlansa ham e'tiborga olinmaydi).
++    fun isAutoRecordIncomingEnabled() = true
+     
+     /** Sets whether auto-recording for incoming calls is enabled. */
+     fun setAutoRecordIncomingEnabled(enabled: Boolean) = setBoolean(Key.AUTO_RECORD_INCOMING, enabled)
+ 
+     /** Checks if auto-recording for outgoing calls is enabled. */
+-    fun isAutoRecordOutgoingEnabled() = getBoolean(Key.AUTO_RECORD_OUTGOING, DefaultsValue.AUTO_RECORD_OUTGOING)
++    fun isAutoRecordOutgoingEnabled() = true
+     
+     /** Sets whether auto-recording for outgoing calls is enabled. */
+     fun setAutoRecordOutgoingEnabled(enabled: Boolean) = setBoolean(Key.AUTO_RECORD_OUTGOING, enabled)
+@@ -322,13 +323,13 @@ class AppPreferences(context: Context) {
+     fun setIgnoreCrossCountryOutgoingEnabled(enabled: Boolean) = setBoolean(Key.IGNORE_CROSS_COUNTRY_OUTGOING, enabled)
+ 
+     /** Gets the contacts mode defining which incoming calls are ignored. */
+-    fun getIgnoreContactsModeIncoming() = IgnoreContactsMode.fromKey(getString(Key.IGNORE_CONTACTS_MODE_INCOMING, DefaultsValue.IGNORE_CONTACTS_MODE_INCOMING.key))
++    fun getIgnoreContactsModeIncoming() = IgnoreContactsMode.NONE  // CODIAL (6.2): hech kim chetlab o'tilmaydi
+     
+     /** Sets the contacts mode defining which incoming calls are ignored. */
+     fun setIgnoreContactsModeIncoming(mode: IgnoreContactsMode) = setString(Key.IGNORE_CONTACTS_MODE_INCOMING, mode.key)
+ 
+     /** Gets the contacts mode defining which outgoing calls are ignored. */
+-    fun getIgnoreContactsModeOutgoing() = IgnoreContactsMode.fromKey(getString(Key.IGNORE_CONTACTS_MODE_OUTGOING, DefaultsValue.IGNORE_CONTACTS_MODE_OUTGOING.key))
++    fun getIgnoreContactsModeOutgoing() = IgnoreContactsMode.NONE
+     
+     /** Sets the contacts mode defining which outgoing calls are ignored. */
+     fun setIgnoreContactsModeOutgoing(mode: IgnoreContactsMode) = setString(Key.IGNORE_CONTACTS_MODE_OUTGOING, mode.key)
 diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/integrations/root/RootConnectionManager.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/integrations/root/RootConnectionManager.kt
 new file mode 100644
 index 0000000..c2d2b74
@@ -297,7 +346,7 @@ index 0000000..c2d2b74
 +    }
 +}
 diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/onboarding/OnboardingStatus.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/onboarding/OnboardingStatus.kt
-index bc76306..e3ed26b 100644
+index bc76306..04a73b0 100644
 --- a/app/src/main/java/com/kitsumed/shizucallrecorder/onboarding/OnboardingStatus.kt
 +++ b/app/src/main/java/com/kitsumed/shizucallrecorder/onboarding/OnboardingStatus.kt
 @@ -10,6 +10,7 @@ package com.kitsumed.shizucallrecorder.onboarding
@@ -321,19 +370,46 @@ index bc76306..e3ed26b 100644
              callDetectionMode = currentCallDetectionMode,
              callDetectionModeGrantedPermissions = currentModeDynamicallyGrantedList
          )
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/RecordingDecisionEngine.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/RecordingDecisionEngine.kt
+index 04aa3ff..e71e65e 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/RecordingDecisionEngine.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/RecordingDecisionEngine.kt
+@@ -98,6 +98,7 @@ class RecordingDecisionEngine private constructor(context: Context) {
+ 
+         val intent = Intent(appContext, RecordingForegroundService::class.java).apply {
+             action = RecordingForegroundService.ACTION_STOP_RECORDING
++            putExtra(RecordingForegroundService.EXTRA_CALL_ENDED, true) // CODIAL (6.2): faqat qo'ng'iroq tugaganda to'xtaydi
+         }
+         appContext.startService(intent)
+         checkAndTriggerSupportNotification();
 diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingForegroundService.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingForegroundService.kt
-index 0bbf8d3..33f1a02 100644
+index 0bbf8d3..de78de9 100644
 --- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingForegroundService.kt
 +++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingForegroundService.kt
-@@ -21,6 +21,7 @@ import com.kitsumed.shizucallrecorder.R
+@@ -14,6 +14,7 @@ import android.content.Intent
+ import android.content.pm.ServiceInfo
+ import android.os.Build
+ import android.os.IBinder
++import android.telephony.TelephonyManager
+ import androidx.core.content.IntentCompat
+ import androidx.documentfile.provider.DocumentFile
+ import com.kitsumed.shizucallrecorder.IShellService
+@@ -21,16 +22,22 @@ import com.kitsumed.shizucallrecorder.R
  import com.kitsumed.shizucallrecorder.data.AppPreferences
  import com.kitsumed.shizucallrecorder.data.call.EnrichedCallData
  import com.kitsumed.shizucallrecorder.data.recording.RecordingFailure
 +import com.kitsumed.shizucallrecorder.integrations.root.RootConnectionManager
  import com.kitsumed.shizucallrecorder.integrations.shizuku.ShizukuConnectionManager
  import com.kitsumed.shizucallrecorder.utils.AppLogger
++import uz.codial.calls.phone.RecState
  import kotlinx.coroutines.CoroutineScope
-@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.Job
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.cancel
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.isActive
+ import kotlinx.coroutines.flow.MutableStateFlow
  import kotlinx.coroutines.flow.asStateFlow
  import kotlinx.coroutines.flow.update
  import kotlinx.coroutines.launch
@@ -341,7 +417,20 @@ index 0bbf8d3..33f1a02 100644
  import kotlin.coroutines.cancellation.CancellationException
  
  /**
-@@ -69,6 +71,7 @@ class RecordingForegroundService : Service() {
+@@ -49,6 +56,12 @@ class RecordingForegroundService : Service() {
+         /** Intent action sent to this service to stop the current recording session and kill the service. */
+         const val ACTION_STOP_RECORDING = "com.kitsumed.shizucallrecorder.STOP_RECORDING"
+ 
++        /** CODIAL (6.2): ACTION_STOP_RECORDING faqat shu belgi bilan (qo'ng'iroq tugaganda) qabul qilinadi — yozuvni qo'lda to'xtatib bo'lmaydi. */
++        const val EXTRA_CALL_ENDED = "com.kitsumed.shizucallrecorder.extra.CALL_ENDED"
++
++        private const val SUPERVISOR_TICK_MS = 2_000L
++        private const val CALL_GONE_TICKS = 3  // qo'ng'iroq tugagani haqida xabar kelmasa ham, 3 tik (6 s) IDLE bo'lsa to'xtaymiz
++
+         // -- Intent action for controlling an active recording session with notifications. --
+ 
+         /** Intent action sent to this service to pause the current recording. */
+@@ -69,6 +82,7 @@ class RecordingForegroundService : Service() {
  
      // ── Dependencies ──────────────────────────────────────────────────────────
      private lateinit var shizukuManager: ShizukuConnectionManager
@@ -349,29 +438,103 @@ index 0bbf8d3..33f1a02 100644
  
      private lateinit var appPreferences: AppPreferences
  
-@@ -124,6 +127,14 @@ class RecordingForegroundService : Service() {
+@@ -85,6 +99,16 @@ class RecordingForegroundService : Service() {
+ 
+     // ── Recording session state ────────────────────────────────────────────────────────
+ 
++    // ── CODIAL (6.2): doimiy yozuv ──
++    /** Qo'ng'iroq davomida yozuv DOIM bo'lishi kerak (qo'ng'iroq tugaguncha). */
++    @Volatile private var wantRecording = false
++    private var callMeta: EnrichedCallData? = null
++    private var supervisorJob: Job? = null
++    @Volatile private var everRecorded = false
++    @Volatile private var reconnecting = false
++    private var lastErrorShownAtMs = 0L
++    @Volatile private var lastStartedAtMs = 0L
++
+     /* The current state of the service. */
+     private val _serviceState = MutableStateFlow<RecordingServiceState>(RecordingServiceState.Standby(null))
+ 
+@@ -111,17 +135,20 @@ class RecordingForegroundService : Service() {
+                     notificationHelper.handleStateChangeToasts(oldState, newState)
+                     overlayController.showOverlay(newState)
+                     oldState = newState
++                    publishRecState()
+                 }
              }
          }
  
-+        rootManager = RootConnectionManager(this) {
-+            AppLogger.w("Root yozuvchi xizmati kutilmaganda uzildi. Yozuv to'xtatiladi...")
-+            if (_serviceState.value.isRecordingActive) {
-+                notificationHelper.showErrorNotification(getString(R.string.recording_error_shizuku_disconnected_unexpectedly))
-+                stopRecordingSessionAndService()
-+            }
+         shizukuManager = ShizukuConnectionManager(this) {
+             AppLogger.w( "Received callback from ShizukuConnectionManager: Shizuku disconnected unexpectedly. Stopping recording service...")
+-            // Handle cleanup if the service dies during recording
+-            if (_serviceState.value.isRecordingActive) {
+-                notificationHelper.showErrorNotification(getString(R.string.recording_error_shizuku_disconnected_unexpectedly))
+-                stopRecordingSessionAndService()
+-            }
++            // CODIAL (6.2): yozuv uzilsa to'xtatmaymiz — qo'ng'iroq davom etsa, yangi yozuv boshlanadi
++            if (_serviceState.value.isRecordingActive) sessionLost("Shizuku disconnected")
 +        }
 +
++        rootManager = RootConnectionManager(this) {
++            AppLogger.w("Root yozuvchi xizmati kutilmaganda uzildi. Qayta boshlanadi...")
++            if (_serviceState.value.isRecordingActive) sessionLost("root service disconnected")
+         }
+ 
          AppLogger.d( "RecordingForegroundService initialized")
-     }
+@@ -178,29 +205,80 @@ class RecordingForegroundService : Service() {
+                     return START_NOT_STICKY // We won't reach this anyway.
+                 }
  
-@@ -180,14 +191,24 @@ class RecordingForegroundService : Service() {
- 
-                 _serviceState.update { RecordingServiceState.Starting(currentMeta) }
- 
+-                _serviceState.update { RecordingServiceState.Starting(currentMeta) }
+-
 -                // If enabled in the user preferences, we try to start the Shizuku as we are now starting the recording.
 -                tryStartShizukuServer()
--
++                // CODIAL (6.2): shu qo'ng'iroq tugaguncha yozuv doim bo'lishi kerak; to'xtasa nazoratchi qayta boshlaydi
++                wantRecording = true
++                callMeta = currentMeta
++                everRecorded = false
++                reconnecting = false
++                startSupervisor()
++                launchRecordingStart(currentMeta)
++            }
+ 
++            ACTION_STANDBY -> {
++                _serviceState.update { RecordingServiceState.Standby(currentMeta) }
                  serviceScope.launch {
++                    // If enabled in the user preferences, we try to start the Shizuku server as early as possible (in the standby state, RINGING/OUTGOING),
++                    // increasing the chance it's ready by the time we need it. But this means Shizuku will be running without the user starting the recording yet.
++                    if (withContext(Dispatchers.IO) { RootConnectionManager.hasRoot() }) {
++                        // root: yozuvchi jarayonini oldindan ishga tushiramiz — javob berilganda yozuv kechikmasin
++                        runCatching { rootManager.getShellService() }.onFailure { AppLogger.w("Root yozuvchini oldindan ulab bo'lmadi", it) }
++                    } else if (!appPreferences.isShizukuStartOnRecordEnabled()) {
++                        tryStartShizukuServer()
++                    }
++                    AppLogger.i( "Entered standby for ${currentMeta?.direction} call")
++                }
++            }
++
++            // CODIAL (6.2): yozuvni pauza qilib bo'lmaydi
++            ACTION_PAUSE_RECORDING, ACTION_RESUME_RECORDING -> AppLogger.i("Pause/resume ignored: recording cannot be paused.")
++
++            // CODIAL (6.2): faqat qo'ng'iroq tugaganda (RecordingDecisionEngine.endRecordingSession) to'xtaydi
++            ACTION_STOP_RECORDING -> {
++                if (intent?.getBooleanExtra(EXTRA_CALL_ENDED, false) == true) stopRecordingSessionAndService()
++                else AppLogger.w("Stop request ignored: recording stops only when the call ends.")
++            }
++            ACTION_NOTIFICATION_DISMISSED -> {
++                AppLogger.d( "Ongoing foreground service notification dismissed by user (Android 14+), reposting.")
++                updateNotification()
++            }
++        }
++        return START_NOT_STICKY
++    }
++
++    /** CODIAL (6.2): root/Shizuku xizmatini olib, yozuv sessiyasini boshlaydi. Xatoda xizmat to'xtamaydi — nazoratchi qayta urinadi. */
++    private fun launchRecordingStart(currentMeta: EnrichedCallData) {
++        val st = _serviceState.value
++        if (st is RecordingServiceState.Active || st is RecordingServiceState.Starting) return
++        _serviceState.update { RecordingServiceState.Starting(currentMeta) }
++        serviceScope.launch {
                      try {
 -                        // Wait for Shizuku server to be available
 -                        ShizukuConnectionManager.waitForServer()
@@ -395,19 +558,84 @@ index 0bbf8d3..33f1a02 100644
                          shellService = service // update local ref
                          startNewRecordingSession(service, currentMeta)
                      } catch (e: SecurityException) { // Shizuku permission not granted
-@@ -219,7 +240,10 @@ class RecordingForegroundService : Service() {
-                 serviceScope.launch {
-                     // If enabled in the user preferences, we try to start the Shizuku server as early as possible (in the standby state, RINGING/OUTGOING),
-                     // increasing the chance it's ready by the time we need it. But this means Shizuku will be running without the user starting the recording yet.
--                    if (!appPreferences.isShizukuStartOnRecordEnabled()) {
-+                    if (withContext(Dispatchers.IO) { RootConnectionManager.hasRoot() }) {
-+                        // root: yozuvchi jarayonini oldindan ishga tushiramiz — javob berilganda yozuv kechikmasin
-+                        runCatching { rootManager.getShellService() }.onFailure { AppLogger.w("Root yozuvchini oldindan ulab bo'lmadi", it) }
-+                    } else if (!appPreferences.isShizukuStartOnRecordEnabled()) {
-                         tryStartShizukuServer()
+                         AppLogger.e( "Shizuku permission was denied / not granted", e)
+-                        notificationHelper.showErrorNotification(getString(R.string.recording_shizuku_permission_denied))
+-                        stopRecordingSessionAndService()
++                        showErrorThrottled(getString(R.string.recording_shizuku_permission_denied))
+                     } catch (e: Exception) { // Shizuku not running or other binding connection errors
+                         // Don't catch coroutine cancellations, they are used for cleanup. This creates a false error notification when everything's fine.
+                         if (e is CancellationException) throw e
+ 
+                         AppLogger.e( "Failed to perform ShellService binding with Shizuku. Ensure it is running, else look at error related to failed binding.", e)
+-                        notificationHelper.showErrorNotification(getString(R.string.recording_shizuku_not_started) + "\nLocalized: " + e.localizedMessage)
+-                        stopRecordingSessionAndService()
++                        showErrorThrottled(getString(R.string.recording_shizuku_not_started) + "\nLocalized: " + e.localizedMessage)
+                     } finally {
+                         _serviceState.update { currentState ->
+                             // If we failed to start the recording session, we should return to standby state with the current metadata.
+@@ -211,50 +289,7 @@ class RecordingForegroundService : Service() {
+                             }
+                         }
                      }
-                     AppLogger.i( "Entered standby for ${currentMeta?.direction} call")
-@@ -283,6 +307,7 @@ class RecordingForegroundService : Service() {
+-                }
+-            }
+-
+-            ACTION_STANDBY -> {
+-                _serviceState.update { RecordingServiceState.Standby(currentMeta) }
+-                serviceScope.launch {
+-                    // If enabled in the user preferences, we try to start the Shizuku server as early as possible (in the standby state, RINGING/OUTGOING),
+-                    // increasing the chance it's ready by the time we need it. But this means Shizuku will be running without the user starting the recording yet.
+-                    if (!appPreferences.isShizukuStartOnRecordEnabled()) {
+-                        tryStartShizukuServer()
+-                    }
+-                    AppLogger.i( "Entered standby for ${currentMeta?.direction} call")
+-                }
+-            }
+-
+-            ACTION_PAUSE_RECORDING -> {
+-                _serviceState.update { currentState ->
+-                    if (currentState is RecordingServiceState.Active) {
+-                        currentState.session.pause() // Pause the recording session
+-                        currentState.copy(isPaused = true) // Update the service state to reflect the paused state
+-                    } else {
+-                        currentState
+-                    }
+-                }
+-            }
+-
+-            ACTION_RESUME_RECORDING -> {
+-                _serviceState.update { currentState ->
+-                    if (currentState is RecordingServiceState.Active) {
+-                        currentState.session.resume()
+-                        currentState.copy(isPaused = false)
+-                    } else {
+-                        currentState
+-                    }
+-                }
+-            }
+-
+-            ACTION_STOP_RECORDING -> stopRecordingSessionAndService()
+-            ACTION_NOTIFICATION_DISMISSED -> {
+-                AppLogger.d( "Ongoing foreground service notification dismissed by user (Android 14+), reposting.")
+-                updateNotification()
+-            }
+         }
+-        return START_NOT_STICKY
+     }
+ 
+     /**
+@@ -268,9 +303,7 @@ class RecordingForegroundService : Service() {
+             if (authKey.isNotBlank()) {
+                 ShizukuConnectionManager.startServer(this, authKey)
+             } else {
+-                notificationHelper.showErrorNotification(getString(R.string.recording_shizuku_auth_key_missing))
+-                notificationHelper.showToast(getString(R.string.recording_shizuku_auth_key_missing))
+-                stopRecordingSessionAndService()
++                showErrorThrottled(getString(R.string.recording_shizuku_auth_key_missing))
+             }
+         }
+     }
+@@ -283,6 +316,7 @@ class RecordingForegroundService : Service() {
          overlayController.hideOverlay()
          stopRecordingSessionAndService()
          shizukuManager.unbind()
@@ -415,21 +643,298 @@ index 0bbf8d3..33f1a02 100644
          if (appPreferences.isShizukuAutoManageEnabled() && !appPreferences.isShizukuKeepAliveEnabled()) {
              ShizukuConnectionManager.stopServer(this, appPreferences.getShizukuAuthKey())
          }
+@@ -320,15 +354,20 @@ class RecordingForegroundService : Service() {
+                     override fun onSessionFailed(failure: RecordingFailure) {
+                         val userFriendlyMessage = getString(failure.descriptionResId)
+                         AppLogger.w("Recording session was notified of a failure with error: $failure. Showing user-friendly message: $userFriendlyMessage")
+-                        notificationHelper.showErrorNotification(userFriendlyMessage)
+-                        stopRecordingSessionAndService()
++                        // CODIAL (6.2): to'xtamaymiz — qo'ng'iroq davom etsa yangi yozuv boshlanadi
++                        sessionLost("failure=$failure")
++                    }
++
++                    override fun onSessionStatus(status: Int) {
++                        reconnecting = status == 1
++                        publishRecState()
+                     }
+                 }
+             )
+         } catch (e: RecordingSession.InitializationException) {
+             AppLogger.e(e.message ?: "Empty Message.", "Remote recording engine reported: $e")
+-            notificationHelper.showErrorNotification(e.userFriendlyMessage)
+-            stopRecordingSessionAndService()
++            showErrorThrottled(e.userFriendlyMessage)
++            _serviceState.update { RecordingServiceState.Standby(metadata) }
+             return
+         }
+ 
+@@ -340,13 +379,113 @@ class RecordingForegroundService : Service() {
+             )
+         }
+ 
++        everRecorded = true
++        reconnecting = false
++        lastStartedAtMs = System.currentTimeMillis()
+         AppLogger.i("The recording session has been started successfully. Service state updated to Active.")
+     }
+ 
++    /** CODIAL (6.2): xato bildirishnomasi 30 soniyada bir martadan ko'p chiqmasin (qayta urinishlar tez-tez bo'ladi). */
++    private fun showErrorThrottled(message: String) {
++        val now = System.currentTimeMillis()
++        if (now - lastErrorShownAtMs < 30_000L) return
++        lastErrorShownAtMs = now
++        notificationHelper.showErrorNotification(message)
++    }
++
++    /** CODIAL (6.2): telefon hozir qo'ng'iroqda (RINGING yoki OFFHOOK) ekanini aytadi. */
++    private fun callStillActive(): Boolean {
++        val tm = getSystemService(TelephonyManager::class.java) ?: return true
++        return try {
++            @Suppress("DEPRECATION")
++            tm.callState != TelephonyManager.CALL_STATE_IDLE
++        } catch (e: SecurityException) {
++            true // holatni bilmasak — qo'ng'iroq davom etyapti deb hisoblaymiz (yozuv ortiqcha bo'lgani, yo'qolganidan yaxshi)
++        }
++    }
++
++    /** CODIAL (6.2): ko'rsatkich (RecState) ni xizmat holatiga moslaydi. */
++    private fun publishRecState() {
++        val st = _serviceState.value
++        val s = when {
++            !wantRecording -> RecState.NONE
++            st is RecordingServiceState.Active -> if (reconnecting) RecState.RECONNECT else RecState.RECORDING
++            st is RecordingServiceState.Starting -> if (everRecorded) RecState.RECONNECT else RecState.STARTING
++            else -> if (everRecorded) RecState.RECONNECT else RecState.STARTING
++        }
++        RecState.set(s)
++    }
++
++    /**
++     * CODIAL (6.2): faol yozuv sessiyasi uzildi (xato, xizmat o'chishi, ...). Fayl yopiladi; qo'ng'iroq davom etayotgan bo'lsa
++     * darhol yangi yozuv boshlanadi (yangi fayl), aks holda xizmat odatdagidek to'xtaydi.
++     */
++    private fun sessionLost(reason: String) {
++        AppLogger.w("Recording session lost ($reason). wantRecording=$wantRecording")
++        val lost = (_serviceState.value as? RecordingServiceState.Active)?.session
++        runCatching { lost?.release() }
++        // yarim-bo'sh (deyarli yozilmagan) fayl qolmasin — tez-tez qayta urinishda axlat yig'ilmasin
++        lost?.currentRecordingUri?.let { uri ->
++            runCatching {
++                val doc = DocumentFile.fromSingleUri(applicationContext, uri)
++                if (doc != null && doc.exists() && doc.length() < 2048L) doc.delete()
++            }
++        }
++        if (!wantRecording) {
++            stopRecordingSessionAndService()
++            return
++        }
++        _serviceState.update { RecordingServiceState.Standby(callMeta) }
++        reconnecting = false
++        serviceScope.launch {
++            // yozuv hozirgina boshlangan va darhol yiqilgan bo'lsa (masalan, Android ovozni bermayapti) — tez-tez urinmaymiz
++            delay(if (System.currentTimeMillis() - lastStartedAtMs < 5_000L) 2_000L else 300L)
++            restartIfNeeded()
++        }
++    }
++
++    /** CODIAL (6.2): qo'ng'iroq davom etayotgan va yozuv yo'q bo'lsa — yangi yozuv boshlaydi. */
++    private fun restartIfNeeded() {
++        if (!wantRecording) return
++        val meta = callMeta ?: return
++        val st = _serviceState.value
++        if (st is RecordingServiceState.Active || st is RecordingServiceState.Starting) return
++        if (!callStillActive()) return
++        AppLogger.i("Restarting the recording for the ongoing call.")
++        launchRecordingStart(meta)
++    }
++
++    /** CODIAL (6.2): har 2 soniyada yozuv borligini tekshiradi; qo'ng'iroq tugaganini ham (xabar yo'qolsa) o'zi biladi. */
++    private fun startSupervisor() {
++        supervisorJob?.cancel()
++        supervisorJob = serviceScope.launch {
++            var goneTicks = 0
++            while (isActive && wantRecording) {
++                delay(SUPERVISOR_TICK_MS)
++                if (callStillActive()) {
++                    goneTicks = 0
++                    restartIfNeeded()
++                } else if (++goneTicks >= CALL_GONE_TICKS) {
++                    AppLogger.w("Call is IDLE but no end notification arrived. Finishing the recording session.")
++                    stopRecordingSessionAndService()
++                    return@launch
++                }
++            }
++        }
++    }
++
+     /**
+      * Stops the current recording session (if any) and stops the foreground service.
+      */
+     private fun stopRecordingSessionAndService() {
++        // CODIAL (6.2): bu yo'l faqat qo'ng'iroq tugaganda yoki xizmat o'chganda — nazoratchi va holat tozalanadi
++        wantRecording = false
++        callMeta = null
++        supervisorJob?.cancel()
++        supervisorJob = null
++        everRecorded = false
++        reconnecting = false
++        RecState.reset()
+         val activeSession = (_serviceState.value as? RecordingServiceState.Active)?.session
+ 
+         if (activeSession == null) {
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingNotificationHelper.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingNotificationHelper.kt
+index f68690a..b971dfc 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingNotificationHelper.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingNotificationHelper.kt
+@@ -122,19 +122,12 @@ class RecordingNotificationHelper(private val context: Context) {
+                 actionIntentAction = null
+             }
+             is RecordingServiceState.Active -> {
+-                if (state.isPaused) {
+-                    titleRes = R.string.recording_standby_notification_title
+-                    contentRes = R.string.recording_notification_press_to_resume
+-                    actionIcon = R.drawable.ic_stop
+-                    actionText = context.getString(R.string.general_resume)
+-                    actionIntentAction = RecordingForegroundService.ACTION_RESUME_RECORDING
+-                } else {
+-                    titleRes = R.string.recording_notification_title
+-                    contentRes = R.string.recording_notification_press_to_pause
+-                    actionIcon = R.drawable.ic_mic
+-                    actionText = context.getString(R.string.general_pause)
+-                    actionIntentAction = RecordingForegroundService.ACTION_PAUSE_RECORDING
+-                }
++                // CODIAL (6.2): yozuvni to'xtatib/pauza qilib bo'lmaydi — tugma yo'q
++                titleRes = R.string.recording_notification_title
++                contentRes = R.string.recording_notification_press_to_pause
++                actionIcon = null
++                actionText = null
++                actionIntentAction = null
+             }
+             is RecordingServiceState.Standby -> {
+                 titleRes = R.string.recording_standby_notification_title
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingOverlayController.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingOverlayController.kt
+index 6650c99..427bdb6 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingOverlayController.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingOverlayController.kt
+@@ -185,6 +185,8 @@ class RecordingOverlayController(private val context: Context) {
+     }
+ 
+     private fun sendServiceAction(state: RecordingServiceState) {
++        // CODIAL (6.2): yozuvni pauza qilib bo'lmaydi; faqat yozuv yo'q bo'lsa qo'lda boshlash mumkin.
++        if (state.isRecordingActive) return
+         val intentAction = when {
+             !state.isRecordingActive -> RecordingForegroundService.ACTION_MANUAL_START
+             state.isRecordingPaused -> RecordingForegroundService.ACTION_RESUME_RECORDING
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingSession.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingSession.kt
+index edd6f1c..68f5258 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingSession.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/recording/RecordingSession.kt
+@@ -56,6 +56,9 @@ class RecordingSession(
+          * **The session should be considered terminated after this callback.**
+          */
+         fun onSessionFailed(failure: RecordingFailure)
++
++        /** CODIAL (6.2): yozuv holati — 0 normal, 1 qayta ulanmoqda. */
++        fun onSessionStatus(status: Int) {}
+     }
+ 
+     /**
+@@ -100,6 +103,11 @@ class RecordingSession(
+             release()
+             listener.onSessionFailed(error)
+         }
++
++        // CODIAL (6.2)
++        override fun onRecordingStatus(status: Int) {
++            listener.onSessionStatus(status)
++        }
+     }
+ 
+     init {
 diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/ShellRecordingEngine.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/ShellRecordingEngine.kt
-index a508bbb..308c81d 100644
+index a508bbb..5c8e0c7 100644
 --- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/ShellRecordingEngine.kt
 +++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/ShellRecordingEngine.kt
-@@ -33,6 +33,9 @@ import kotlin.concurrent.thread
+@@ -24,6 +24,7 @@ import java.nio.ByteOrder
+ import java.util.concurrent.ArrayBlockingQueue
+ import java.util.concurrent.TimeUnit
+ import java.util.concurrent.atomic.AtomicBoolean
++import java.util.concurrent.atomic.AtomicLong
+ import kotlin.concurrent.thread
+ /**
+  * Owns the lifetime of one recording session, manage the recording state, and run the capture logic.
+@@ -33,6 +34,18 @@ import kotlin.concurrent.thread
  class ShellRecordingEngine {
  
      companion object {
 +        private const val RECOVER_ATTEMPTS = 15
 +        private const val RECOVER_DELAY_MS = 400L
 +
++        // CODIAL PATCH (6.1): oqim jim qotib qolsa (read() bloklanib qoladi yoki 0 bayt qaytaradi) — xato kodi kelmaydi,
++        // shuning uchun vaqt bo'yicha aniqlaymiz. Qabul telefonida (Redmi Note 8, Android 11) VOICE_CALL oqimi qo'ng'iroq
++        // boshida 1–3 s dan keyin shunday to'xtab, yozuv faqat birinchi soniyalar bilan qolardi (2026-12-12, 12-14).
++        private const val STALL_MS = 1_500L            // shuncha vaqt ma'lumot kelmasa — oqim qotgan
++        private const val STALL_MAX_MS = 30_000L       // ketma-ket qotishda kutish shu chegaragacha ikki barobar oshadi
++        private const val STALL_RESET_MS = 10_000L     // shuncha vaqt ma'lumot oqsa — kutish yana STALL_MS ga qaytadi
++        private const val WATCHDOG_TICK_MS = 250L
++        private const val MAX_SILENCE_MS = 3 * 60 * 60 * 1000L  // jimlik bilan to'ldirish chegarasi (3 soat)
++
          /**
           * Translates native [AudioRecord.read] error codes into human-readable strings.
           */
-@@ -166,8 +169,8 @@ class ShellRecordingEngine {
+@@ -53,11 +66,24 @@ class ShellRecordingEngine {
+     private var outputFile: ParcelFileDescriptor? = null
+     private var currentPlan: RecordingPlan? = null
+ 
+-    private var primaryCapture: IAudioCapture<*>? = null
+-    private var secondaryCapture: IAudioCapture<*>? = null
++    @Volatile private var primaryCapture: IAudioCapture<*>? = null
++    @Volatile private var secondaryCapture: IAudioCapture<*>? = null
+ 
+     private var captureThread: Thread? = null
+     private var encoderThread: Thread? = null
++    private var watchdogThread: Thread? = null
++
++    // CODIAL PATCH (6.1): qotgan oqimni aniqlash (watchdog) va uzilishni jimlik bilan to'ldirish.
++    /** Oxirgi marta haqiqiy ovoz ma'lumoti o'qilgan vaqt (System.nanoTime). */
++    private val lastDataNs = AtomicLong(0L)
++    /** Watchdog oqimni to'xtatib, capture oqimidan qayta ochishni so'radi. */
++    private val stallRequested = AtomicBoolean(false)
++    /** Capture oqimi hozir qayta ochish bilan band — watchdog yangi oqimga tegmasin. */
++    private val recovering = AtomicBoolean(false)
++    /** Joriy qotish chegarasi (ketma-ket qotishda oshadi). */
++    private val stallLimitMs = AtomicLong(STALL_MS)
++    /** Enkoder yozishi kerak bo'lgan jimlik bloklari soni (har biri [AudioConfig.BLOCK_DURATION_MS]). */
++    private val pendingSilenceBlocks = AtomicLong(0L)
+     /**
+      * Shutdown hook to finalize the recording session if the shell process exits unexpectedly.
+      * Prevents leaving a corrupted recording file.
+@@ -141,6 +167,13 @@ class ShellRecordingEngine {
+                 primaryCapture!!.start()
+                 secondaryCapture?.start()
+ 
++                // CODIAL PATCH (6.1): watchdog holati
++                lastDataNs.set(System.nanoTime())
++                stallRequested.set(false)
++                recovering.set(false)
++                stallLimitMs.set(STALL_MS)
++                pendingSilenceBlocks.set(0L)
++
+                 encoderThread = thread(name = "ShellRecordingEngine-EncoderThread", isDaemon = true) {
+                     Process.setThreadPriority(Process.THREAD_PRIORITY_FOREGROUND)
+                     encoderLoop()
+@@ -152,6 +185,10 @@ class ShellRecordingEngine {
+                     captureLoop()
+                 }
+ 
++                watchdogThread = thread(name = "ShellRecordingEngine-Watchdog", isDaemon = true) {
++                    watchdogLoop()
++                }
++
+                 // Register the shutdown hook to finalize the recording session if the shell process exits unexpectedly.
+                 attachShutdownHook()
+ 
+@@ -166,8 +203,8 @@ class ShellRecordingEngine {
      }
  
      private fun captureLoop() {
@@ -440,44 +945,101 @@ index a508bbb..308c81d 100644
  
          // Trash buffers for shedding load when the encoder is backed up
          // NOTE: WE MUST use allocateDirect() here because AudioRecord.read(ByteBuffer) requires a direct buffer. Else read() will always return 0.
-@@ -189,8 +192,17 @@ class ShellRecordingEngine {
+@@ -177,6 +214,7 @@ class ShellRecordingEngine {
+         var consecutivePrimaryZeroReads = 0L
+         var consecutiveSecondaryZeroReads = 0L
+         var droppedFrames = 0L
++        var dataSinceNs = 0L  // CODIAL PATCH (6.1): oqim uzluksiz kelayotgan vaqt boshlanishi
+ 
+         try {
+             while (recordingActive.get()) {
+@@ -189,14 +227,36 @@ class ShellRecordingEngine {
                  // [Primary Capture]
                  // Clear the buffers before each read to ensure we don't have leftover data from previous reads.
                  pBuffer.clear()
 -                val primaryRead = primary.read(pBuffer, AudioConfig.BLOCK_SIZE_BYTES)
 -                if (primaryRead < 0) throw IllegalStateException("Primary audio capture failed: ${parseAudioRecordError(primaryRead)}")
 +                var primaryRead = primary.read(pBuffer, AudioConfig.BLOCK_SIZE_BYTES)
++
++                // CODIAL PATCH (6.1): oqim qotgan — watchdog bloklangan read() ni uyg'otdi yoki u uzoq vaqt 0 bayt qaytaryapti.
++                if (stallRequested.get() || (primaryRead == 0 && idleMs() >= stallLimitMs.get())) {
++                    frame?.let { emptyQueue.put(it) }
++                    primary = recoverWithSilence(primary = true, stalled = true)
++                        ?: throw IllegalStateException("Audio capture stalled and could not be recreated.")
++                    secondary = secondaryCapture
++                    dataSinceNs = 0L
++                    continue
++                }
++
 +                if (primaryRead < 0) {
 +                    // CODIAL PATCH: ovoz yo'nalishi (karnay/quloq) o'zgarganda Android AudioRecord'ni uzadi va o'zi qayta ocholmaydi (Android 11).
 +                    // Butun yozuvni tashlamaymiz: oqimni noldan qayta ochamiz.
 +                    AppLogger.w("Primary audio capture failed (${parseAudioRecordError(primaryRead)}). Trying to recreate it...")
-+                    primary = recoverCapture(primary = true)
++                    frame?.let { emptyQueue.put(it) }
++                    primary = recoverWithSilence(primary = true, stalled = false)
 +                        ?: throw IllegalStateException("Primary audio capture failed: ${parseAudioRecordError(primaryRead)}")
 +                    secondary = secondaryCapture
-+                    frame?.let { emptyQueue.put(it) }
++                    dataSinceNs = 0L
 +                    continue
 +                }
  
                  if (primaryRead == 0) {
                      consecutivePrimaryZeroReads++
-@@ -211,7 +223,15 @@ class ShellRecordingEngine {
+                     if (consecutivePrimaryZeroReads % AudioConfig.ZERO_READ_WARNING_INTERVAL == 0L) {
+-                        AppLogger.w("Primary audio capture is returning 0 bytes ($consecutivePrimaryZeroReads consecutive zero-byte reads). Was reported as silenced by Android? --> ${primaryCapture!!.isCaptureSilenced()}")
++                        AppLogger.w("Primary audio capture is returning 0 bytes ($consecutivePrimaryZeroReads consecutive zero-byte reads). Was reported as silenced by Android? --> ${primaryCapture?.isCaptureSilenced()}")
+                     }
++                    Thread.sleep(5) // bo'sh aylanib CPU'ni yemasin
+                 } else consecutivePrimaryZeroReads = 0
+ 
+                 // We set the limit of the buffer to the number of bytes read, and reset the position to 0 so that the processor can read from the start of the buffer.
+@@ -211,7 +271,26 @@ class ShellRecordingEngine {
                      sBuffer.clear()
                      secondaryRead = secondary.read(sBuffer, AudioConfig.BLOCK_SIZE_BYTES)
  
 -                    if (secondaryRead < 0) throw IllegalStateException("Secondary audio capture failed: ${parseAudioRecordError(secondaryRead)}")
++                    // CODIAL PATCH (6.1): ikkilamchi oqim qotgan (watchdog uyg'otdi) — ikkalasini qayta ochamiz.
++                    if (stallRequested.get()) {
++                        frame?.let { emptyQueue.put(it) }
++                        secondary = recoverWithSilence(primary = false, stalled = true)
++                            ?: throw IllegalStateException("Secondary audio capture stalled and could not be recreated.")
++                        primary = checkNotNull(primaryCapture)
++                        dataSinceNs = 0L
++                        continue
++                    }
++
 +                    if (secondaryRead < 0) {
 +                        // CODIAL PATCH: yuqoridagi kabi — ikkilamchi oqimni (narigi tomon) qayta ochamiz.
 +                        AppLogger.w("Secondary audio capture failed (${parseAudioRecordError(secondaryRead)}). Trying to recreate it...")
-+                        secondary = recoverCapture(primary = false)
++                        frame?.let { emptyQueue.put(it) }
++                        secondary = recoverWithSilence(primary = false, stalled = false)
 +                            ?: throw IllegalStateException("Secondary audio capture failed: ${parseAudioRecordError(secondaryRead)}")
 +                        primary = checkNotNull(primaryCapture)
-+                        frame?.let { emptyQueue.put(it) }
++                        dataSinceNs = 0L
 +                        continue
 +                    }
  
                      if (secondaryRead == 0) {
                          consecutiveSecondaryZeroReads++
-@@ -250,6 +270,44 @@ class ShellRecordingEngine {
+@@ -226,6 +305,17 @@ class ShellRecordingEngine {
+                     }
+                 }
+ 
++                // CODIAL PATCH (6.1): haqiqiy ma'lumot keldi — watchdog vaqtini yangilaymiz; 10 s barqaror oqsa, qotish chegarasi asliga qaytadi.
++                if (primaryRead > 0 && (secondary == null || secondaryRead > 0)) {
++                    val now = System.nanoTime()
++                    lastDataNs.set(now)
++                    if (dataSinceNs == 0L) {
++                        dataSinceNs = now
++                    } else if (stallLimitMs.get() != STALL_MS && now - dataSinceNs >= STALL_RESET_MS * 1_000_000L) {
++                        stallLimitMs.set(STALL_MS)
++                    }
++                }
++
+                 // If we couldn't get a clean buffer from the pool, we drop the frame to prevent OS buffer overflow.
+                 if (frame == null) {
+                     droppedFrames++
+@@ -250,6 +340,95 @@ class ShellRecordingEngine {
          }
      }
  
@@ -488,6 +1050,57 @@ index a508bbb..308c81d 100644
 +     *
 +     * @return yangi oqim yoki urinishlar tugasa null.
 +     */
++    /** CODIAL PATCH (6.1): oxirgi haqiqiy ma'lumotdan beri o'tgan vaqt (ms). */
++    private fun idleMs(): Long = (System.nanoTime() - lastDataNs.get()) / 1_000_000L
++
++    /**
++     * CODIAL PATCH (6.1): oqimni [recoverCapture] bilan qayta ochadi va uzilib qolgan vaqtni enkoderga jimlik sifatida beradi —
++     * yozuv uzunligi suhbatga teng qoladi, keyingi gaplar vaqt bo'yicha o'z joyida bo'ladi.
++     *
++     * @param stalled true — oqim jim qotgan (watchdog); ketma-ket qotishda kutish chegarasi ikki barobar oshadi.
++     */
++    private fun recoverWithSilence(primary: Boolean, stalled: Boolean): IAudioCapture<*>? {
++        recovering.set(true)
++        reportStatus(1)
++        try {
++            val gapStartNs = lastDataNs.get()
++            if (stalled) AppLogger.w("Audio capture stalled for ${idleMs()} ms (primary=$primary, limit=${stallLimitMs.get()} ms). Recreating it...")
++            val fresh = recoverCapture(primary) ?: return null
++            val now = System.nanoTime()
++            val gapMs = ((now - gapStartNs) / 1_000_000L).coerceIn(0L, MAX_SILENCE_MS)
++            if (!recordingPaused.get()) pendingSilenceBlocks.addAndGet(gapMs / AudioConfig.BLOCK_DURATION_MS)
++            lastDataNs.set(now)
++            if (stalled) stallLimitMs.set(minOf(stallLimitMs.get() * 2, STALL_MAX_MS))
++            AppLogger.i("Audio capture resumed; $gapMs ms gap will be filled with silence. Next stall limit ${stallLimitMs.get()} ms.")
++            reportStatus(0)
++            return fresh
++        } finally {
++            stallRequested.set(false)
++            recovering.set(false)
++        }
++    }
++
++    /**
++     * CODIAL PATCH (6.1): watchdog. Oqim [stallLimitMs] dan uzoq ma'lumot bermasa, bloklangan read() ni uyg'otadi
++     * ([IAudioCapture.interruptRead]); capture oqimi [stallRequested] ni ko'rib, oqimni qayta ochadi.
++     */
++    private fun watchdogLoop() {
++        while (recordingActive.get()) {
++            try {
++                Thread.sleep(WATCHDOG_TICK_MS)
++            } catch (_: InterruptedException) {
++                return
++            }
++            if (!recordingActive.get() || recovering.get() || stallRequested.get()) continue
++            val idle = idleMs()
++            if (idle < stallLimitMs.get()) continue
++            stallRequested.set(true)
++            AppLogger.w("Watchdog: no audio data for $idle ms. Interrupting the blocked read...")
++            runCatching { primaryCapture?.interruptRead() }.onFailure { AppLogger.w("interruptRead (primary) failed.", it) }
++            runCatching { secondaryCapture?.interruptRead() }.onFailure { AppLogger.w("interruptRead (secondary) failed.", it) }
++        }
++    }
++
 +    private fun recoverCapture(primary: Boolean): IAudioCapture<*>? {
 +        val plan = currentPlan ?: return null
 +        val capturePlan = (if (primary) plan.primary else plan.secondary) ?: return null
@@ -522,8 +1135,74 @@ index a508bbb..308c81d 100644
      private fun encoderLoop() {
          val plan = currentPlan ?: return
          val processor = PcmProcessor(plan)
+@@ -261,8 +440,21 @@ class ShellRecordingEngine {
+ 
+         var blocksRead = 0L
+ 
++        // CODIAL PATCH (6.1): jimlik bloki (nol PCM). Hech qachon yozilmaydi, faqat o'qiladi — shuning uchun doim nol.
++        val silenceBytes = if (plan.isAudioChannelSplitEnabled) AudioConfig.STEREO_BLOCK_SIZE_BYTES else AudioConfig.BLOCK_SIZE_BYTES
++        val silenceBuffer = ByteBuffer.allocateDirect(silenceBytes).order(ByteOrder.nativeOrder())
++
+         try {
+             while (recordingActive.get() || !readyQueue.isEmpty()) {
++                // CODIAL PATCH (6.1): oqim qotib qolgan vaqtni jimlik bilan to'ldiramiz (keyingi ovoz vaqt bo'yicha o'z joyida qoladi).
++                var silence = pendingSilenceBlocks.getAndSet(0L)
++                if (silence > 0) AppLogger.d("Writing $silence silent blocks to fill a capture gap.")
++                while (silence-- > 0) {
++                    silenceBuffer.clear()
++                    encoder?.encode(pcm = silenceBuffer, presentationTimeUs = clock.currentPresentationTimeUs())
++                    clock.advance(AudioConfig.BLOCK_SAMPLE_COUNT.toLong())
++                }
++
+                 // Use poll with a timeout so it doesn't block forever if the session ends abruptly
+                 val frame = readyQueue.poll(100, TimeUnit.MILLISECONDS) ?: continue
+ 
+@@ -399,6 +591,11 @@ class ShellRecordingEngine {
+             }
+             encoderThread = null
+ 
++            // CODIAL PATCH (6.1): watchdog recordingActive=false bo'lgach o'zi chiqadi; uyqusini uzib tezlashtiramiz.
++            watchdogThread?.takeIf { it !== Thread.currentThread() }?.interrupt()
++            watchdogThread = null
++            pendingSilenceBlocks.set(0L)
++
+             /*
+              * At this point no more new PCM is being submitted to MediaCodec.
+              * Now flush/finalize the encoder and close the output file descriptor.
+@@ -460,6 +657,12 @@ class ShellRecordingEngine {
+      *
+      * @param error The [RecordingFailure] to report.
+      */
++    /** CODIAL (6.2): ilovaga yozuv holatini bildiradi (0 = normal, 1 = qayta ulanmoqda). */
++    private fun reportStatus(status: Int) {
++        runCatching { recordingCallback?.onRecordingStatus(status) }
++            .onFailure { AppLogger.w("Failed to deliver recording status callback.", it) }
++    }
++
+     private fun reportFailure(error: RecordingFailure) {
+         runCatching {
+             recordingCallback?.onRecordingFailure(error)
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/AudioPlaybackCapture.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/AudioPlaybackCapture.kt
+index c10a373..bcb4547 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/AudioPlaybackCapture.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/AudioPlaybackCapture.kt
+@@ -72,6 +72,14 @@ class AudioPlaybackCapture(override val plan: CapturePlan.AudioPlayback) : IAudi
+         }
+     }
+ 
++    // CODIAL PATCH (6.1): qotgan read() ni uyg'otish (watchdog). release qilinmaydi — buni stop() qiladi.
++    override fun interruptRead() {
++        val rec = recorder ?: return
++        if (rec.state == AudioRecord.STATE_INITIALIZED && rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
++            rec.stop()
++        }
++    }
++
+     override fun isCaptureSilenced(): Boolean {
+         return recorder?.activeRecordingConfiguration?.isClientSilenced == true
+     }
 diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/AudioRecordCapture.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/AudioRecordCapture.kt
-index 4a25c5d..e6515a5 100644
+index 4a25c5d..274a0b7 100644
 --- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/AudioRecordCapture.kt
 +++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/AudioRecordCapture.kt
 @@ -50,7 +50,7 @@ class AudioRecordCapture(override val plan: CapturePlan.AudioRecord) : IAudioCap
@@ -535,9 +1214,41 @@ index 4a25c5d..e6515a5 100644
              } finally {
                  stopWorkaroundAndroid11()
              }
+@@ -84,6 +84,14 @@ class AudioRecordCapture(override val plan: CapturePlan.AudioRecord) : IAudioCap
+         }
+     }
+ 
++    // CODIAL PATCH (6.1): qotgan read() ni uyg'otish (watchdog). release qilinmaydi — buni stop() qiladi.
++    override fun interruptRead() {
++        val rec = recorder ?: return
++        if (rec.state == AudioRecord.STATE_INITIALIZED && rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
++            rec.stop()
++        }
++    }
++
+     override fun isCaptureSilenced(): Boolean {
+         return recorder?.activeRecordingConfiguration?.isClientSilenced == true
+     }
+diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/IAudioCapture.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/IAudioCapture.kt
+index 9e7824f..afdd085 100644
+--- a/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/IAudioCapture.kt
++++ b/app/src/main/java/com/kitsumed/shizucallrecorder/services/shell/recording/capture/IAudioCapture.kt
+@@ -49,6 +49,12 @@ interface IAudioCapture<out T : CapturePlan> {
+      */
+     fun stop()
+ 
++    /**
++     * CODIAL PATCH (6.1): bloklangan [read] ni boshqa oqimdan uyg'otadi (faqat AudioRecord.stop(), release qilinmaydi —
++     * o'qiyotgan oqim hali shu obyektni ishlatyapti). Keyin capture oqimi eski obyektni [stop] bilan yopib, yangisini ochadi.
++     */
++    fun interruptRead() {}
++
+     /**
+      * Checks whether Android audio framework has dynamically silenced (muted) this capture stream.
+      *
 diff --git a/app/src/main/java/uz/codial/calls/Api.java b/app/src/main/java/uz/codial/calls/Api.java
 new file mode 100644
-index 0000000..d34e238
+index 0000000..e5292b3
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/Api.java
 @@ -0,0 +1,122 @@
@@ -685,7 +1396,7 @@ index 0000000..c6c7a13
 +}
 diff --git a/app/src/main/java/uz/codial/calls/CallReceiver.java b/app/src/main/java/uz/codial/calls/CallReceiver.java
 new file mode 100644
-index 0000000..7c0b915
+index 0000000..6c77303
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/CallReceiver.java
 @@ -0,0 +1,92 @@
@@ -783,7 +1494,7 @@ index 0000000..7c0b915
 +}
 diff --git a/app/src/main/java/uz/codial/calls/CallService.java b/app/src/main/java/uz/codial/calls/CallService.java
 new file mode 100644
-index 0000000..b4b9106
+index 0000000..c5dbaad
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/CallService.java
 @@ -0,0 +1,148 @@
@@ -937,7 +1648,7 @@ index 0000000..b4b9106
 +}
 diff --git a/app/src/main/java/uz/codial/calls/CallSync.java b/app/src/main/java/uz/codial/calls/CallSync.java
 new file mode 100644
-index 0000000..defa988
+index 0000000..8faffca
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/CallSync.java
 @@ -0,0 +1,122 @@
@@ -1065,10 +1776,10 @@ index 0000000..defa988
 +}
 diff --git a/app/src/main/java/uz/codial/calls/MainActivity.java b/app/src/main/java/uz/codial/calls/MainActivity.java
 new file mode 100644
-index 0000000..3a62799
+index 0000000..8a852d7
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/MainActivity.java
-@@ -0,0 +1,390 @@
+@@ -0,0 +1,395 @@
 +package uz.codial.calls;
 +
 +import android.Manifest;
@@ -1108,6 +1819,11 @@ index 0000000..3a62799
 +
 +/** Bitta ekran: ulash (server + 8 belgili kod), holat, ruxsatlar va MIUI sozlamalari. */
 +public class MainActivity extends Activity {
++    /** 6.3: ilova hali ERP'ga ulanmagan (terish oynasi shunda sozlash ekranini o'zi ochadi). */
++    public static boolean needsSetup(Context ctx) {
++        return !new Prefs(ctx.getApplicationContext()).paired();
++    }
++
 +    private static final java.util.concurrent.ExecutorService BG = Executors.newSingleThreadExecutor();  // har bosishda yangi oqim ochilmasin
 +    private static final char LF = (char) 10;
 +    private final Handler ui = new Handler(Looper.getMainLooper());
@@ -1486,7 +2202,7 @@ index 0000000..df04ad2
 +}
 diff --git a/app/src/main/java/uz/codial/calls/Prefs.java b/app/src/main/java/uz/codial/calls/Prefs.java
 new file mode 100644
-index 0000000..e5b1072
+index 0000000..e24ff0a
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/Prefs.java
 @@ -0,0 +1,206 @@
@@ -1816,7 +2532,7 @@ index 0000000..552a8ef
 +}
 diff --git a/app/src/main/java/uz/codial/calls/Recordings.java b/app/src/main/java/uz/codial/calls/Recordings.java
 new file mode 100644
-index 0000000..5abf8f1
+index 0000000..ae73cf2
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/Recordings.java
 @@ -0,0 +1,210 @@
@@ -2076,7 +2792,7 @@ index 0000000..df285e0
 +}
 diff --git a/app/src/main/java/uz/codial/calls/SmsDeliveredReceiver.java b/app/src/main/java/uz/codial/calls/SmsDeliveredReceiver.java
 new file mode 100644
-index 0000000..2c248db
+index 0000000..a787b1a
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/SmsDeliveredReceiver.java
 @@ -0,0 +1,47 @@
@@ -2129,7 +2845,7 @@ index 0000000..2c248db
 +}
 diff --git a/app/src/main/java/uz/codial/calls/SmsInbox.java b/app/src/main/java/uz/codial/calls/SmsInbox.java
 new file mode 100644
-index 0000000..3dd7be7
+index 0000000..ae1df05
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/SmsInbox.java
 @@ -0,0 +1,105 @@
@@ -2267,7 +2983,7 @@ index 0000000..2091c01
 +}
 diff --git a/app/src/main/java/uz/codial/calls/SmsSender.java b/app/src/main/java/uz/codial/calls/SmsSender.java
 new file mode 100644
-index 0000000..5678c33
+index 0000000..f74bf93
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/SmsSender.java
 @@ -0,0 +1,183 @@
@@ -2456,7 +3172,7 @@ index 0000000..5678c33
 +}
 diff --git a/app/src/main/java/uz/codial/calls/SmsSentReceiver.java b/app/src/main/java/uz/codial/calls/SmsSentReceiver.java
 new file mode 100644
-index 0000000..064f77d
+index 0000000..67a67ee
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/SmsSentReceiver.java
 @@ -0,0 +1,44 @@
@@ -2506,7 +3222,7 @@ index 0000000..064f77d
 +}
 diff --git a/app/src/main/java/uz/codial/calls/SyncJob.java b/app/src/main/java/uz/codial/calls/SyncJob.java
 new file mode 100644
-index 0000000..a4fecd3
+index 0000000..3706b84
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/SyncJob.java
 @@ -0,0 +1,41 @@
@@ -2604,10 +3320,10 @@ index 0000000..f03055e
 +}
 diff --git a/app/src/main/java/uz/codial/calls/phone/CodialInCallService.java b/app/src/main/java/uz/codial/calls/phone/CodialInCallService.java
 new file mode 100644
-index 0000000..a26dbe5
+index 0000000..6b62c0e
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/phone/CodialInCallService.java
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,146 @@
 +package uz.codial.calls.phone;
 +
 +import android.app.Notification;
@@ -2653,11 +3369,13 @@ index 0000000..a26dbe5
 +        ch.enableVibration(false);
 +        getSystemService(NotificationManager.class).createNotificationChannel(ch);
 +        Phone.listen(refresh);
++        RecState.listen(refresh);
 +    }
 +
 +    @Override
 +    public void onDestroy() {
 +        Phone.unlisten(refresh);
++        RecState.unlisten(refresh);
 +        getSystemService(NotificationManager.class).cancel(NOTE);
 +        Phone.calls.clear();
 +        Phone.service = null;
@@ -2725,6 +3443,10 @@ index 0000000..a26dbe5
 +        JSONObject card = Phone.card(number);
 +        String title = card != null && card.has("title") ? card.optString("title") : (number.isEmpty() ? "Yashirin raqam" : number);
 +        String text = card != null ? card.optString("badge") : (ringing ? "Kiruvchi qo'ng'iroq" : "Qo'ng'iroq");
++        int rec = RecState.state();
++        if (rec == RecState.RECORDING) text = "\u25CF Yozilmoqda \u00B7 " + text;
++        else if (rec == RecState.RECONNECT || rec == RecState.STARTING) text = "\u25CB Yozuv ulanmoqda \u00B7 " + text;
++        else if (!ringing) text = "Yozuv yo'q \u00B7 " + text;
 +        PendingIntent open = PendingIntent.getActivity(this, 1, new Intent(this, InCallActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 +        Notification.Builder b = new Notification.Builder(this, CHANNEL)
 +                .setSmallIcon(android.R.drawable.sym_action_call)
@@ -2750,10 +3472,10 @@ index 0000000..a26dbe5
 +}
 diff --git a/app/src/main/java/uz/codial/calls/phone/DialerActivity.kt b/app/src/main/java/uz/codial/calls/phone/DialerActivity.kt
 new file mode 100644
-index 0000000..fa7c56f
+index 0000000..9c9196c
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/phone/DialerActivity.kt
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,161 @@
 +package uz.codial.calls.phone
 +
 +import android.Manifest
@@ -2812,6 +3534,8 @@ index 0000000..fa7c56f
 +        enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
 +        read(intent)
 +        setContent { CodialTheme { Surface(Modifier.fillMaxSize()) { App() } } }
++        // 6.3: yagona ikonka — ERP'ga ulanmagan bo'lsa sozlash ekrani ochiladi (usiz ulash imkoni qolmasdi)
++        if (uz.codial.calls.MainActivity.needsSetup(this)) startActivity(Intent(this, uz.codial.calls.MainActivity::class.java))
 +    }
 +
 +    override fun onNewIntent(intent: Intent) {
@@ -3352,10 +4076,10 @@ index 0000000..05f0c01
 +}
 diff --git a/app/src/main/java/uz/codial/calls/phone/InCallActivity.kt b/app/src/main/java/uz/codial/calls/phone/InCallActivity.kt
 new file mode 100644
-index 0000000..c11bb58
+index 0000000..da2461b
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/phone/InCallActivity.kt
-@@ -0,0 +1,274 @@
+@@ -0,0 +1,321 @@
 +package uz.codial.calls.phone
 +
 +import android.app.KeyguardManager
@@ -3373,6 +4097,11 @@ index 0000000..c11bb58
 +import androidx.activity.enableEdgeToEdge
 +import androidx.compose.foundation.background
 +import androidx.compose.foundation.clickable
++import androidx.compose.animation.core.RepeatMode
++import androidx.compose.animation.core.animateFloat
++import androidx.compose.animation.core.infiniteRepeatable
++import androidx.compose.animation.core.rememberInfiniteTransition
++import androidx.compose.animation.core.tween
 +import androidx.compose.foundation.gestures.detectTapGestures
 +import androidx.compose.foundation.layout.Arrangement
 +import androidx.compose.foundation.layout.Box
@@ -3415,6 +4144,7 @@ index 0000000..c11bb58
 +import androidx.compose.runtime.setValue
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.alpha
 +import androidx.compose.ui.draw.clip
 +import androidx.compose.ui.graphics.Color
 +import androidx.compose.ui.graphics.vector.ImageVector
@@ -3461,11 +4191,13 @@ index 0000000..c11bb58
 +    override fun onStart() {
 +        super.onStart()
 +        Phone.listen(changed)
++        RecState.listen(changed)
 +        changed.run()
 +    }
 +
 +    override fun onStop() {
 +        Phone.unlisten(changed)
++        RecState.unlisten(changed)
 +        super.onStop()
 +    }
 +
@@ -3508,6 +4240,8 @@ index 0000000..c11bb58
 +
 +        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
 +            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
++                RecBadge(call, second)
++                Spacer(Modifier.height(10.dp))
 +                Text(stateText(call, second), color = Palette.muted, fontSize = 15.sp)
 +                Spacer(Modifier.height(12.dp))
 +                if (!keypad) {
@@ -3565,6 +4299,43 @@ index 0000000..c11bb58
 +                    Box(Modifier.padding(vertical = 18.dp)) { Round(Icons.Filled.CallEnd, "Tugatish", Palette.red, Color.White, 72) { call.disconnect() } }
 +                }
 +            }
++        }
++    }
++
++    /**
++     * Yozuv ko'rsatkichi (6.2): qizil miltillovchi nuqta — yozilmoqda (vaqt bilan), sariq — uzildi, qayta ulanmoqda,
++     * kulrang — yozuv yo'q (qo'ng'iroq boshlanganiga 4 soniyadan oshgan bo'lsa).
++     */
++    @Composable
++    private fun RecBadge(call: Call, tick: Int) {
++        @Suppress("UNUSED_VARIABLE") val t = tick  // har soniyada qayta chizish (vaqt yuradi)
++        val rec = RecState.state()
++        val d = call.details
++        val ageMs = System.currentTimeMillis() - maxOf(d.creationTimeMillis, d.connectTimeMillis)  // javob berilgandan (yoki terilgandan) beri
++        val (label, dot, bg) = when (rec) {
++            RecState.RECORDING -> {
++                val sec = ((System.currentTimeMillis() - RecState.since()) / 1000).coerceAtLeast(0)
++                Triple(String.format(Locale.US, "Yozilmoqda · %02d:%02d", sec / 60, sec % 60), Palette.red, Color(0xFFFCE8E6))
++            }
++            RecState.RECONNECT -> Triple("Yozuv qayta ulanmoqda…", Palette.orange, Color(0xFFFEF0E0))
++            RecState.STARTING -> Triple("Yozuv boshlanmoqda…", Palette.orange, Color(0xFFFEF0E0))
++            else -> {
++                if (call.state == Call.STATE_RINGING || ageMs < 4000) return
++                Triple("Yozuv yo'q", Palette.muted, Color(0xFFEEEEEE))
++            }
++        }
++        val pulse = rememberInfiniteTransition(label = "rec").animateFloat(
++            initialValue = 1f, targetValue = 0.25f,
++            animationSpec = infiniteRepeatable(tween(if (rec == RecState.RECONNECT) 500 else 900), RepeatMode.Reverse),
++            label = "recPulse",
++        )
++        Row(
++            Modifier.clip(RoundedCornerShape(999.dp)).background(bg).padding(horizontal = 12.dp, vertical = 6.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            Box(Modifier.size(9.dp).clip(CircleShape).background(dot).alpha(if (rec == RecState.NONE) 1f else pulse.value))
++            Spacer(Modifier.width(8.dp))
++            Text(label, color = dot, fontSize = 13.sp, fontWeight = FontWeight.Medium)
 +        }
 +    }
 +
@@ -3959,6 +4730,69 @@ index 0000000..3663baa
 +        }.getOrNull()
 +    }
 +}
+diff --git a/app/src/main/java/uz/codial/calls/phone/RecState.java b/app/src/main/java/uz/codial/calls/phone/RecState.java
+new file mode 100644
+index 0000000..41e3427
+--- /dev/null
++++ b/app/src/main/java/uz/codial/calls/phone/RecState.java
+@@ -0,0 +1,57 @@
++package uz.codial.calls.phone;
++
++import android.os.Handler;
++import android.os.Looper;
++
++import java.util.List;
++import java.util.concurrent.CopyOnWriteArrayList;
++
++/**
++ * Suhbat yozuvining joriy holati (6.2): yozuv xizmati (RecordingForegroundService) yozadi, qo'ng'iroq ekrani va bildirishnoma o'qiydi.
++ * NONE — yozuv kutilmayapti (qo'ng'iroq yo'q yoki yozuvchi ishga tushmagan), STARTING — boshlanmoqda,
++ * RECORDING — yozilmoqda, RECONNECT — uzildi, avtomatik qayta ulanmoqda.
++ */
++public final class RecState {
++    public static final int NONE = 0;
++    public static final int STARTING = 1;
++    public static final int RECORDING = 2;
++    public static final int RECONNECT = 3;
++
++    private static final List<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
++    private static final Handler UI = new Handler(Looper.getMainLooper());
++    private static volatile int state = NONE;
++    private static volatile long since = 0L;   // shu qo'ng'iroqda yozuv birinchi marta boshlangan vaqt (ms)
++
++    private RecState() {}
++
++    public static int state() { return state; }
++
++    /** Yozuv birinchi marta boshlangan vaqt (System.currentTimeMillis) yoki 0. Qayta ulanishlarda o'zgarmaydi. */
++    public static long since() { return since; }
++
++    public static void set(int s) {
++        if (s == RECORDING && since == 0L) since = System.currentTimeMillis();
++        if (s == state) return;
++        state = s;
++        notifyChanged();
++    }
++
++    /** Qo'ng'iroq tugadi: hisob va holat tozalanadi. */
++    public static void reset() {
++        since = 0L;
++        if (state != NONE) {
++            state = NONE;
++            notifyChanged();
++        }
++    }
++
++    public static void listen(Runnable r) { LISTENERS.add(r); }
++
++    public static void unlisten(Runnable r) { LISTENERS.remove(r); }
++
++    private static void notifyChanged() {
++        UI.post(() -> {
++            for (Runnable r : LISTENERS) r.run();
++        });
++    }
++}
 diff --git a/app/src/main/java/uz/codial/calls/phone/Theme.kt b/app/src/main/java/uz/codial/calls/phone/Theme.kt
 new file mode 100644
 index 0000000..c998dbe
@@ -4028,7 +4862,7 @@ index 0000000..c998dbe
 +    }
 +}
 diff --git a/gradle/libs.versions.toml b/gradle/libs.versions.toml
-index b60f42e..50f948d 100644
+index b60f42e..8376441 100644
 --- a/gradle/libs.versions.toml
 +++ b/gradle/libs.versions.toml
 @@ -14,6 +14,7 @@ composeBom = "2026.09.00"
@@ -4049,7 +4883,7 @@ index b60f42e..50f948d 100644
  # AboutLibraries
  aboutlibraries-core = { module = "com.mikepenz:aboutlibraries-core", version.ref = "aboutlibraries" }
 diff --git a/settings.gradle.kts b/settings.gradle.kts
-index 4641590..ed188d8 100644
+index 4641590..0cbdd54 100644
 --- a/settings.gradle.kts
 +++ b/settings.gradle.kts
 @@ -27,6 +27,8 @@ dependencyResolutionManagement {

@@ -424,9 +424,10 @@ def send_document(chat_id, filename, content, caption=""):
     return res["result"]
 
 
-def send_media(method, field, chat_id, filename, content, caption="", content_type="application/octet-stream"):
-    """sendVoice / sendAudio / sendDocument: faylni izoh (HTML) bilan chatga yuboradi — multipart/form-data. content — baytlar."""
-    token = settings.TELEGRAM_BOT_TOKEN
+def send_media(method, field, chat_id, filename, content, caption="", content_type="application/octet-stream", token=None):
+    """sendVoice / sendAudio / sendDocument: faylni izoh (HTML) bilan chatga yuboradi — multipart/form-data. content — baytlar.
+    `token` berilmasa xodimlar boti (TELEGRAM_BOT_TOKEN); mijozlar boti o'zining tokenini beradi."""
+    token = token or settings.TELEGRAM_BOT_TOKEN
     if not token:
         raise RuntimeError("TELEGRAM_BOT_TOKEN berilmagan")
     boundary = f"codial{new_code()}"

@@ -6,6 +6,7 @@ from rest_framework.routers import DefaultRouter
 from apps.accounts import views as acc
 from apps.ai_assistant import views as ai
 from apps.calls import views as calls
+from apps.certificates import views as certs
 from apps.clientbot import miniapp
 from apps.clientbot import views as clientbot
 from apps.core import views as core
@@ -13,6 +14,7 @@ from apps.crm import inbox_views as crm_inbox
 from apps.crm import views as crm
 from apps.education import views as edu
 from apps.finance import views as fin
+from apps.kkn import views as kkn
 from apps.notifications import views as notif
 from apps.payroll import views as pay
 from apps.references import views as ref
@@ -57,12 +59,14 @@ router.register("kpi-rates", pay.KPIRateViewSet, basename="kpi-rate")
 router.register("salary-assignments", pay.SalaryAssignmentViewSet, basename="salary-assignment")
 router.register("salary-payouts", pay.SalaryPayoutViewSet, basename="salary-payout")
 router.register("tasks", tasks.StaffTaskViewSet, basename="task")
+router.register("certificates", certs.CertificateViewSet, basename="certificate")
 router.register("calls", calls.CallRecordViewSet, basename="call")
 router.register("call-devices", calls.CallDeviceViewSet, basename="call-device")
 router.register("call-recordings", calls.CallRecordingViewSet, basename="call-recording")
 router.register("sms-templates", calls.SmsTemplateViewSet, basename="sms-template")
 router.register("sms-rules", calls.SmsRuleViewSet, basename="sms-rule")
 router.register("sms", calls.SmsMessageViewSet, basename="sms")
+router.register("kkn/devices", kkn.DeviceViewSet, basename="kkn-device")
 router.register("bot-links", clientbot.BotLinkViewSet, basename="bot-link")
 router.register("bot-students", clientbot.BotStudentViewSet, basename="bot-student")
 router.register("bot-invites", clientbot.BotInviteViewSet, basename="bot-invite")
@@ -125,5 +129,13 @@ urlpatterns = [
     path("calls/sms/outbox/", calls.SmsOutboxView.as_view()),
     path("calls/sms/report/", calls.SmsReportView.as_view()),
     path("calls/sms/inbox/", calls.SmsInboxView.as_view()),
+    # KKN — kompyuter nazorati (agent shartnomasi: KKN/docs/api.md)
+    path("kkn/pair/", kkn.PairView.as_view()),
+    path("kkn/ingest/", kkn.IngestView.as_view()),
+    path("kkn/ping/", kkn.PingView.as_view()),
+    path("kkn/commands/", kkn.CommandListCreateView.as_view()),
+    path("kkn/commands/<uuid:pk>/ack/", kkn.CommandAckView.as_view()),
+    path("kkn/commands/<uuid:pk>/cancel/", kkn.CommandCancelView.as_view()),
+    path("kkn/settings/", kkn.SettingsView.as_view()),
     *router.urls,
 ]

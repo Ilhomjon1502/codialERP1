@@ -65,6 +65,9 @@ class Command(BaseCommand):
     @staticmethod
     def send(chat, replies):
         for r in replies:
+            if r.doc:  # PDF fayl (sertifikat): matn — fayl izohi
+                services.send_pdf(chat, r.doc[0], r.doc[1], r.text, r.markup)
+                continue
             extra = {"reply_markup": json.dumps(r.markup)} if r.markup else {}
             services.api("sendMessage", chat_id=chat, text=r.text, parse_mode="HTML", disable_web_page_preview="true", **extra)
 

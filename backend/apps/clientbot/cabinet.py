@@ -23,6 +23,7 @@ ACTIONS = {
     "sch": "📅 Dars jadvali",
     "pay": "💳 To'lovlar",
     "due": "💰 To'lov muddati",
+    "cert": "🎓 Sertifikat",  # 2026-12-17: tayyor sertifikat PDF'ini yuklab olish (clientbot/certs.py)
 }
 MENU_TEXTS = {label: key for key, label in ACTIONS.items()}
 WEEKDAYS = ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"]

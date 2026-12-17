@@ -58,6 +58,8 @@ services:
       DJANGO_SETTINGS_MODULE: config.settings.prod
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     command: python manage.py run_clientbot
+    volumes:
+      - media:/app/media  # sertifikat shabloni (media/certificate_assets) — botdan PDF yuklab olish uchun
     depends_on:
       db:
         condition: service_healthy

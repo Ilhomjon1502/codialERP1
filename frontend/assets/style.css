@@ -641,3 +641,10 @@ select.att-inline.st-\- { background: #eef0f3; color: #5b6472; }
 .notes-x li{padding:6px 0;border-top:1px solid var(--line)}
 .notes-x li .nx-text{white-space:pre-wrap;overflow-wrap:anywhere}
 @media (max-width:900px){.notes-x{min-width:0;max-width:none}.tbl:not(.perm) td:has(> .notes-x[open]){grid-column:1/-1}}
+
+/* Sertifikat berish oynasi (2026-12-17) */
+.cert-rows td { vertical-align: top; }
+.cert-rows tr.off { opacity: .55; }
+.cert-rows .f-input { min-width: 150px; width: 100%; }
+.cert-prev { margin-top: 12px; }
+.cert-prev iframe { width: 100%; height: 360px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }

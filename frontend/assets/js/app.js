@@ -36,6 +36,7 @@
     bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0',
     calendar: 'M3 4h18v18H3zM16 2v4M8 2v4M3 10h18',
     plus: 'M12 5v14M5 12h14',
+    award: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12zM8.2 13.9 7 23l5-3 5 3-1.2-9.1',
     logout: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
     /* AppSheet menyusidagi ikonkalarning o'xshashi (xodimlar o'rganib qolgan) */
     userplus: 'M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M8.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M20 8v6M23 11h-6',
@@ -59,7 +60,7 @@
 
   /* ================= Menyu (AppSheet tartibida) ================= */
   A.NAV = [
-    ['dashboard', 'Bosh sahifa', 'home'], ['staffTasks', 'Topshiriqlar', 'task', 'tasks'], ['leads', 'Lidlar', 'userplus'], ['inbox', 'Instagram/sayt lidlari', 'phone'], ['contracts', 'Shartnomalar', 'filesign'],
+    ['dashboard', 'Bosh sahifa', 'home'], ['staffTasks', 'Topshiriqlar', 'task', 'tasks'], ['leads', 'Lidlar', 'userplus'], ['inbox', 'Instagram/sayt lidlari', 'phone'], ['contracts', 'Shartnomalar', 'filesign'], ['certificates', 'Sertifikatlar', 'award'],
     ['payments', "To'lovlar", 'sack'], ['debtors', 'Qarzdorlar', 'dollarc'], ['attendance', 'Davomatlar', 'usercheck'],
     ['profit', 'Foyda (oyma-oy)', 'handusd'], ['expenses', 'Xarajatlar', 'arrows'],
     ['export', 'Shartnoma yuklash', 'filedl'], ['groups', 'Guruhlar', 'classgrp'],
@@ -224,7 +225,7 @@
   /** API'ga ulangan bo'limlar. Qolganlari o'z bosqichida ulanadi (docs/architecture.md, 5-bo'lim) */
   A.CONNECTED = new Set(['dashboard', 'settings', 'audit', 'leads', 'contracts', 'debtors', 'attendance', 'groups', 'groupAnalysis',
     'payments', 'approvals', 'accounts', 'transfers', 'creditors', 'exchange', 'expenses', 'salaries',
-    'evaluations', 'parentCalls', 'export', 'profit', 'ai', 'staffTasks', 'calls', 'inbox', 'stats']);
+    'evaluations', 'parentCalls', 'export', 'profit', 'ai', 'staffTasks', 'calls', 'inbox', 'stats', 'certificates']);
   A.MILESTONE = {};
   const PUBLIC = new Set(['set-password']);
 

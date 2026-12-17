@@ -68,9 +68,11 @@ INSTALLED_APPS = [
     "apps.importer",
     "apps.tasks",
     "apps.calls",
+    "apps.kkn",
     "apps.clientbot",
     "apps.voice",
     "apps.reports",
+    "apps.certificates",
 ]
 
 MIDDLEWARE = [

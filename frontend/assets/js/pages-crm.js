@@ -814,6 +814,7 @@
         ${A.head(c.name, `${A.contractStatusBadge(status)} ${c.type === 'Grant' ? A.badge('Grant', 'blue') : ''} · ${esc(A.groupName(c.group))}`,
           `${paymentsReady() ? A.btn("To'lov qilish", 'pay-new', { id: c.id, icon: 'cash' }) : ''}
            ${c.group ? A.btn('📝 Test', 'contract-quiz', { id: c.id, cls: 'ghost' }) : ''}
+           ${A.can('certificates', 'a') ? A.btn('🎓 Sertifikat', 'cert-contract', { id: c.id, cls: 'ghost' }) : ''}
            ${A.can('contracts', 'e') ? (stopOnly ? A.btn("To'xtatish", 'contract-stop', { id: c.id, cls: 'ghost', title: `${edit.why}. Faqat to'xtatish mumkin` }) : A.btn('Tahrirlash', 'contract-edit', { id: c.id, cls: 'ghost' })) : ''}`)}
         <div class="stats">
           ${A.stat('Balans (qarz)', `<span class="${A.isDebt(c.balance) ? 't-red' : 't-green'}">${A.money(c.balance)}</span>`, A.isDebt(c.balance) ? 'talaba qarzdor' : c.balance < 0 ? "oldindan to'langan" : "qarz yo'q", A.isDebt(c.balance) ? 'danger' : '')}

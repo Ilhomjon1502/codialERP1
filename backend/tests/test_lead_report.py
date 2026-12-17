@@ -242,7 +242,8 @@ def test_group_message_is_short():
 
 @override_settings(IG_REPORT_CHAT_ID=-100123)
 def test_run_sends_short_report_to_group_once(branch, make_user, now_commit):
-    _item()
+    lo, _ = lead_report.window(timezone.localdate())
+    _item(at=lo + datetime.timedelta(hours=1))  # hisobot oynasi ichida (19:00 dan keyin ishlaganda ham o'tadi)
     lead_report.run()
     lead_report.run()
     msg = Outbox.objects.get(chat_id=-100123)

@@ -18,7 +18,7 @@ from apps.crm.models import Lead, Student
 from apps.education.models import Contract
 from apps.references.models import LeadSource
 
-from . import cabinet, quiz, survey, textbook
+from . import cabinet, certs, quiz, survey, textbook
 from .models import BotAccount, BotConfig, BotInvite, BotLink, ClientOutbox, LeadSurvey, LinkAttempt, Referral
 
 log = logging.getLogger(__name__)
@@ -147,6 +147,15 @@ def api(method, **params):
     return res["result"]
 
 
+def send_pdf(chat_id, filename, content, caption="", markup=None):
+    """PDF faylni mijozlar boti orqali yuboradi (izoh — HTML, ko'pi bilan 1024 belgi)."""
+    from apps.notifications.services import send_media
+
+    if not settings.CLIENT_BOT_TOKEN:
+        raise RuntimeError("CLIENT_BOT_TOKEN berilmagan")
+    return send_media("sendDocument", "document", chat_id, filename, content, caption[:1000], "application/pdf", token=settings.CLIENT_BOT_TOKEN)
+
+
 def queue(account, text, kind="", key="", markup=None):
     """Akkauntga xabar navbatga. `key` takrorlanmaslik uchun. Qaytaradi: yaratilgan yozuv yoki None."""
     if key and ClientOutbox.objects.filter(account=account, key=key).exists():
@@ -184,10 +193,10 @@ def send_pending(limit=30, sender=None):
 
 
 class Reply:
-    """Bot javobi: matn, tugmalar; `done` — bosilgan tugmalar olib tashlansin."""
+    """Bot javobi: matn, tugmalar; `done` — bosilgan tugmalar olib tashlansin; `doc` — (fayl nomi, baytlar): matn fayl izohi bo'lib PDF yuboriladi."""
 
-    def __init__(self, text, markup=None, done=False):
-        self.text, self.markup, self.done = text, markup, done
+    def __init__(self, text, markup=None, done=False, doc=None):
+        self.text, self.markup, self.done, self.doc = text, markup, done, doc
 
 
 def buttons(*pairs, per_row=1):
@@ -343,6 +352,8 @@ def handle_callback(chat_id, data):
             return survey.callback(acc, rest)
         if kind == "bk":
             return textbook.callback(acc, rest)
+        if kind == "ce":
+            return certs.callback(acc, rest)
         if kind == "qz":
             sub, _, tail = rest.partition(":")
             if sub == "go":
@@ -464,6 +475,8 @@ def cabinet_request(acc, action):
         return quiz.menu(acc, students)
     if action == "book":
         return textbook.menu(acc, students)
+    if action == "cert":
+        return certs.menu(acc, students)
     if len(students) == 1:
         return [Reply(cabinet.TEXTS[action](students[0]))]
     pairs = [(f"{st.first_name} {st.last_name}".strip(), f"cs:{action}:{st.pk}") for st in students]

@@ -199,6 +199,14 @@
 - **Sabab:** telefon yozuv davom etayotganda uni oraliq yuklaydi (92 s, 179 s, ...). Qo'ng'iroq tugab jurnali kelishi bilan eng oxirgi oraliq nusxa qo'ng'iroqqa biriktirilib, bot uni darhol guruhga yuborgan; to'liq fayl 1 soniya keyin kelgan, lekin qayta yuborilmaydi (6:15 suhbat → 3 daqiqalik audio).
 - **Qaror (buyurtmachi):** suhbat 10–30 daqiqa, 1 soat va undan ortiq bo'lishi mumkin — audio har doim to'liq tushsin. **Server:** yozuv suhbatdan 15 s dan ko'p qisqa bo'lsa, qo'ng'iroq tugagach 30 daqiqagacha to'liq fayl kutiladi (suhbat uzunligiga bog'liq emas), kelmasa «⚠️ Yozuv to'liq emas» izohi bilan yuboriladi. **Telefon (3.4):** qo'ng'iroq davomida oraliq nusxa yuklanmaydi.
 
+## 2026-11-24 — KKN: kompyuter nazorati (server qismi, E1)
+
+- **Nima:** Codial notebooklaridagi Windows agenti (alohida loyiha: `D:\wibecoding\radmin\KKN`) holat, batareya, joylashuv, faol dastur, o'rnatilgan dasturlar va hodisalarni yuboradi; Bosh menejer ERP'da ko'radi va masofadan o'chirish/aniqlash buyrug'i beradi. Shartnoma: `KKN/docs/api.md`.
+- **Qaror (buyurtmachi):** server qismi ERP ichida `apps/kkn` (andoza `apps/calls`: ulash kodi → token, `Authorization: Device <token>`); bo'lim `kkn` — Admin va Bosh menejer boshqaradi, Asoschi faqat ko'radi (`accounts/0016`); har notebookka kod **C1…C6** (ustiga yorliq), dasturda faqat shu kod ko'rinadi; skrinshot sozlamada, boshida o'chiq; agentni o'quvchi o'zi o'chira olmasin (parol, E6).
+- **«Markazda/tashqarida» faqat joylashuvdan** (markaz koordinatasi va radiusi sozlanadi): svet o'chganda hamma notebook telefon hotspotiga o'tadi, shuning uchun Wi-Fi nomi «tashqarida» degani emas — u faqat «markazda» ni tasdiqlaydi; aniqlik past bo'lsa shubha foydasiga.
+- **Ishonchsiz kirish:** agent ma'lumoti maydon-maydon tozalanadi (tur, oraliq, uzunlik); qayta yuborish xavfsiz (namuna `ts`, hodisa `id`, dastur vaqti jami faqat o'sadi); agent soati 5 daqiqadan ko'p farq qilsa vaqtlar tuzatiladi; token boshqa kompyuterga ko'chirilsa (`MachineGuid` boshqa) — 403 va `tamper` hodisasi.
+- **Keyingi etaplar:** panel sahifasi (E3), Telegram ogohlantirishlar, 90 kunlik namunalarni tozalash va «svet o'chdi» (E4), avtomatik o'chirish jadvalini bajarish (E7a). Serverga joylanmagan.
+
 ## 2026-11-25 — Qabul telefoni: asosiy qo'ng'iroq ilovasi va ERP kartasi
 
 - **Qaror (buyurtmachi):** qizlar qo'ng'iroqqa javob berayotganda kimligini bilsin. Ilova asosiy qo'ng'iroq ilovasi bo'ladi, karta qo'ng'iroq ekranida; Shizuku ilovaga qo'shilmaydi (keyin root — unda Shizuku keraksiz).
@@ -240,3 +248,19 @@
 - **Doimiy ishlash:** ilova root bilan MIUI ruxsatlarini o'zi beradi (`RootSetup`); Magisk moduli `tools/codial-root-module` har daqiqada tekshirib, o'chirilsa qayta yoqadi. Tizim ilovasiga aylantirish (priv-app) **qilinmadi** — ruxsatlar ro'yxati xato bo'lsa telefon yuklanmay qolishi mumkin.
 - **Proshivka:** MIUI `V12.5.2.0.RCOMIXM` (Global), rasmiy `cdnorg.d.miui.com`; Magisk v30.7 (GitHub rasmiy). Ishlatish tartibi — `tools/codial-root-module/root_day.sh`.
 - **Bajarildi 2026-12-11:** qabul telefoni root qilindi (yuklovchi ochilishi telefonni tozaladi — buyurtmachi roziligi bilan, zaxira kerak emas dedi). Boot `KEEPVERITY=true KEEPFORCEENCRYPT=true LEGACYSAR=true` bilan yamaladi (ginkgo — legacy system-as-root; bayroqsiz Magisk yuklanmaydi). Root orqali yozish sinaldi: kiruvchi va chiquvchi, ikkala tomon ovozi, ERP'ga yuklandi. Shizuku endi ishlatilmaydi.
+
+- **2026-12-15 (ilova 6.1, modul 1.1):** yozuv uzilishi — 12.12 va 14.12 da 8 ta suhbat yozuvi 1–3 soniyada to'xtagan (qo'ng'iroq davom etgan). Sabab: `AudioRecord.read()` jim qotadi, xato kodi kelmaydi, shuning uchun qayta ochish ishga tushmagan. Qaror: yozuvchiga watchdog (1,5 s ma'lumot kelmasa oqim qayta ochiladi, bo'shliq jimlik bilan to'ldiriladi). Asosiy qo'ng'iroq ilovasi roli 14.12 qayta yuklanishda Google Phone'ga qaytgan edi — Magisk moduli rolni har soatda tiklaydi (`/data/local/tmp/codial_no_dialer` fayli bo'lsa tegmaydi). 6.1 telefonda o'rnatilgan, haqiqiy qo'ng'iroqda sinash kutilmoqda.
+- **2026-12-15 (ilova 6.2, modul 1.2) — doimiy yozuv (buyurtmachi qarori):** suhbat yozuvini qo'lda to'xtatib/pauza qilib bo'lmaydi, qo'ng'iroq tugaguncha doim yoziladi; uzilsa avtomatik qayta boshlanadi (yangi fayl). Avto-yozish va kontakt chetlab o'tish sozlamalari kodda majburiy. Qo'ng'iroq ekranida yozuv ko'rsatkichi (yozilmoqda / qayta ulanmoqda / yozuv yo'q). Bir qo'ng'iroqda bir nechta fayl bo'lishi mumkin — serverda uzunrog'i asosiy yozuv.
+- **2026-12-15 (ilova 6.3):** telefonda bitta ilovaning ikki ikonkasi (qo'ng'iroqlar va telefon) edi — bittaga birlashtirildi: ikonka «Codial qo'ng'iroqlar» (terish oynasi), sozlash ekrani ⋮ menyusida va ulanmagan bo'lsa o'zi ochiladi.
+
+## 2026-12-17 — Sertifikatlar (eski sertifikat dasturi ERP'ga ko'chdi)
+
+- **Manba:** eski Django dastur (`akbarkhojayev/sertifikat`, yopiq repo) va uning `db.sqlite3` — 316 yozuv, raqam = bazadagi `id` (1–319, bo'shliqlar 31, 190, 242 — o'chirilgan). Raqamlash **davom etadi**: ko'chirilganlar o'z raqamlari bilan, yangisi **№ 320** dan. O'chirilgan raqam qayta berilmaydi (`number` hamma yozuvlarda unique, keyingisi `max(all_objects)+1`).
+- **Qaror (buyurtmachi):** tayyorlovchi ism, kurs va sanani avtomatik to'ldirilgan tahrirlanadigan maydonlarda ko'radi, PDF ko'rinishini tekshiradi va tasdiqlaydi; ism talaba kartochkasida ham tez to'g'rilanishi mumkin (ixtiyoriy belgi). Berilgan sertifikatda ism/kurs o'z nusxasi sifatida saqlanadi.
+- **Raqam «Tasdiqlash»da beriladi**, ko'rib chiqishda emas — eski dasturdagi bo'shliqlar shunday paydo bo'lgan. Bir tranzaksiyada ketma-ket; parallel berishda `IntegrityError` bo'lsa qayta urinadi.
+- **Takror himoyasi:** talabaga shu kurs nomi bilan sertifikat berilgan bo'lsa 409 (`code: duplicate`), «baribir berish» tasdig'i bilan `force`. Eski bazadagi 11 ta takror ism+kurs juftligi (masalan Sherzodbek Tuxsanboyev № 208/209/210) o'zgartirilmadi.
+- **Ruxsatlar:** yangi bo'lim `certificates` — berish `a`, tuzatish `e` va o'chirish `d` faqat Admin va Bosh menejer (accounts/0018).
+- **Shablon va shriftlar git'da yo'q:** repo ochiq, shablonda direktor imzosi va muhri bor (soxta sertifikat yasash xavfi); Gilroy shrifti «Free Font EULA» ostida. Ular `media/certificate_assets/` da turadi (`certificate_assets` buyrug'i), `media` hajmi `web`, `bot` va `clientbot` konteynerlarida ulangan.
+- **Botdan yuklab olish (buyurtmachi):** mijozlar botida «🎓 Sertifikat» tugmasi; faqat botga ulangan talabaning (`Certificate.student`) sertifikati. Eski ko'chirilgan sertifikatlar talabaga **bog'lanmadi**: faqat ism matni bor, ismdosh boshqa odamga sertifikat ulanib qolishi maxfiylik buzilishi bo'lardi. Talabaga avtomatik xabar yuborilmaydi (so'ralmagan).
+- **PDF:** `pypdf` (yangi bog'liqlik) shablon ustiga `reportlab` bilan yozadi; eski dastur dizayni va koordinatalari saqlangan, uzun ism/kurs sig'adi (shrift kichrayadi), `ʻ ʼ ‘ ’` apostroflari `'` ga keltiriladi (shriftda yo'q).
+
