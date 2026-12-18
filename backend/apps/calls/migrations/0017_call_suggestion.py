@@ -10,7 +10,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('calls', '0015_calldevice_recorder_down_at'),
+        ('calls', '0016_call_analysis'),
         ('crm', '0008_inbox_event'),
         ('references', '0007_course_price_min_age'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),

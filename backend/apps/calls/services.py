@@ -18,6 +18,7 @@ from apps.crm.models import Lead, Parent, Student
 from apps.crm.services import CALLBACK_STATUSES
 from apps.education.models import Attendance, Contract
 
+from . import operator
 from .models import CallDevice, CallRecord, CallRecording
 
 log = logging.getLogger(__name__)
@@ -186,12 +187,15 @@ def ingest(device, items, app_version=""):
     seen = set(CallRecord.objects.filter(branch_id=device.branch_id, phone__in={r["phone"] for r in fresh if r["phone"]})
                .values_list("phone", flat=True).distinct())
     created = 0
+    who = operator.resolver(device, fresh[0]["started_at"], fresh[-1]["started_at"]) if fresh else None
     for r in fresh:
         if r["external_id"] in existing:  # bitta paket ichida takror
             continue
         existing.add(r["external_id"])
         student, parent, lead = found.get(r["phone"], (None, None, None))
+        agent = who(r["started_at"]) if who else None  # gaplashgan xodim = qo'ng'iroq boshlangan paytdagi telefon operatori
         rec = CallRecord.objects.create(device=device, branch_id=device.branch_id, student=student, parent=parent, lead=lead,
+                                        agent=agent, agent_source="operator" if agent else "",
                                         is_first=bool(r["phone"]) and r["phone"] not in seen, **r)
         seen.add(r["phone"])
         _mark_callbacks(rec)

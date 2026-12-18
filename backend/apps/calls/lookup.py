@@ -11,7 +11,7 @@ from apps.crm.models import InboxLead
 from apps.education import services as edu
 from apps.education.models import Attendance, Contract
 
-from . import services
+from . import operator, services
 from .models import CallRecord
 
 MAX_COMMENT = 140
@@ -96,7 +96,13 @@ def _inbox_card(item):
 
 
 def card(device, raw_phone, now=None):
+    """Karta + `operator` (telefonda gaplashayotgan xodim: {id, name} yoki None) va `choices` (telefondan tanlash ro'yxati)."""
     now = now or timezone.now()
+    operator.card_shown(device, now)
+    return {**_person_card(device, raw_phone, now), **operator.payload(device)}
+
+
+def _person_card(device, raw_phone, now):
     phone = services.normalize(raw_phone or "")
     if not phone:
         return {"found": False, "title": raw_phone or "Yashirin raqam", "badge": "Raqam aniqlanmadi", "lines": []}

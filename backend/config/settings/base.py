@@ -219,3 +219,8 @@ LOGGING = {
 
 # API hujjati (/api/docs/) ba'zi APIView'larni avtomatik tasvirlay olmaydi — faqat hujjatga ta'sir qiladi
 SILENCED_SYSTEM_CHECKS = ["drf_spectacular.W001", "drf_spectacular.W002"]
+
+# Call coaching (Codex 2026-12-17)
+CALL_COACH = env("CALL_COACH", "1") != "0"
+CALL_COACH_MODEL = env("CALL_COACH_MODEL", "gemini-3.7-flash")
+CALL_COACH_MIN_SECONDS = int(env("CALL_COACH_MIN_SECONDS", "30"))

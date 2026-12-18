@@ -49,7 +49,38 @@ class Unavailable(ProviderError):
     """Model band (5xx), javob kechikdi yoki model yopilgan (404) — keyingi modelni sinash mumkin."""
 
 
+class QuotaExceeded(Unavailable):
+    """Model limiti tugadi (429). Bepul tarifda limit HAR MODELGA alohida — keyingi modelda limit bor bo'lishi mumkin. `daily` — kunlik limit, `retry_s` — Google aytgan kutish."""
+
+    def __init__(self, message, daily=False, retry_s=0):
+        super().__init__(message)
+        self.daily, self.retry_s = daily, retry_s
+
+
+def _quota_error(raw):
+    """429 javobidan limit turi va kutish vaqtini ajratadi (xabar o'zbekcha, Bosh menejer sababini tushunsin)."""
+    daily, retry = False, 0
+    try:
+        details = json.loads(raw)["error"].get("details", [])
+        daily = any("PerDay" in v.get("quotaId", "") for d in details if "QuotaFailure" in d.get("@type", "") for v in d.get("violations", []))
+        retry = int(float(next((d.get("retryDelay", "0s") for d in details if "RetryInfo" in d.get("@type", "")), "0s").rstrip("s")))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
+    if retry >= 3600:
+        when = f"~{round(retry / 3600)} soatdan keyin tiklanadi"
+    elif retry:
+        when = f"~{max(1, round(retry / 60))} daqiqadan keyin tiklanadi"
+    else:
+        when = "birozdan keyin qayta urinib ko'ring"
+    return QuotaExceeded(f"AI xizmati limiti tugadi (429{', kunlik' if daily else ''}): {when}", daily=daily, retry_s=retry)
+
+
 _state = threading.local()
+
+
+def used_usage():
+    """Oxirgi muvaffaqiyatli so'rovning token sarfi: {"in": kirish, "out": chiqish (fikrlash tokenlari bilan)} — to'lov shu bo'yicha hisoblanadi."""
+    return dict(getattr(_state, "usage", None) or {})
 
 
 def used_model():
@@ -67,7 +98,8 @@ def _post(url, headers, body, timeout, retries=0):
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
-            detail = e.read().decode(errors="replace")[:300]
+            raw = e.read().decode(errors="replace")
+            detail = raw[:300]
             if e.code in BUSY and attempt < retries:
                 time.sleep(2)
                 continue
@@ -76,7 +108,7 @@ def _post(url, headers, body, timeout, retries=0):
             if e.code == 404:
                 raise Unavailable("AI modeli mavjud emas. Serverda deploy/set-ai.sh ni qayta ishga tushiring yoki .env dagi AI_MODEL ni yangilang") from None
             if e.code == 429:
-                raise ProviderError("AI xizmati limiti tugadi (429). Birozdan keyin qayta urinib ko'ring") from None
+                raise _quota_error(raw) from None
             if e.code in (401, 403):
                 raise ProviderError("AI kaliti qabul qilinmadi. Serverda deploy/set-ai.sh bilan kalitni qayta kiriting") from None
             raise ProviderError(f"AI xizmati xatosi {e.code}: {detail}") from None
@@ -108,7 +140,10 @@ def _gemini(system, user, model, timeout, thinking=True, audio=None, attachment=
             return _gemini(system, user, model, timeout, thinking=False, audio=audio, attachment=attachment)
         raise
     try:
-        return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
+        text = "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"] if not p.get("thought"))
+        u = data.get("usageMetadata") or {}
+        _state.usage = {"in": int(u.get("promptTokenCount", 0)), "out": int(u.get("candidatesTokenCount", 0)) + int(u.get("thoughtsTokenCount", 0))}
+        return text
     except (KeyError, IndexError):
         raise ProviderError("AI javob bermadi (bo'sh javob)") from None
 
@@ -132,36 +167,40 @@ def _openai(system, user, model, timeout):
 PROVIDERS = {"gemini": _gemini, "anthropic": _anthropic, "openai": _openai}
 
 
-def complete(system, user, strong=False, audio=None, attachment=None, timeout=None):
-    """audio/attachment=(bytes, mime) — faqat Gemini; timeout — har model uchun (bot jarayonida uzunroq bo'lishi mumkin)."""
+def complete(system, user, strong=False, audio=None, attachment=None, timeout=None, model=None):
+    """audio/attachment=(bytes, mime) — faqat Gemini; timeout — har model uchun (bot jarayonida uzunroq bo'lishi mumkin).
+    model — aniq model (masalan qo'ng'iroq tahlili uchun kuchliroq): birinchi shu, keyin odatdagi zaxiralar; STRONG_TIMEOUT_S cheklovi qo'llanmaydi."""
     if not configured():
         raise ProviderError("AI yordamchi hali sozlanmagan: serverda deploy/set-ai.sh bilan API kalitini kiriting")
     media = attachment or audio
     if media and settings.AI_PROVIDER != "gemini":
         raise ProviderError("Fayl va ovozli xabarlarni faqat Gemini tushunadi — yozma yuboring")
-    _state.model = ""
+    _state.model, _state.usage = "", {}
     deadline = time.monotonic() + (timeout * 2 if timeout else settings.AI_TOTAL_TIMEOUT_S)
     err = None
-    for model in model_chain(strong):
+    chain = model_chain(strong)
+    if model:
+        chain = [model, *(m for m in chain if m != model)]
+    for name in chain:
         left = deadline - time.monotonic()
         if left < 3:  # sahifa kutib qolmasin (gunicorn 60 s)
             break
         per = min(timeout or settings.AI_HTTP_TIMEOUT_S, left)
-        if strong and model in (settings.AI_MODEL_STRONG or STRONG_MODELS.get(settings.AI_PROVIDER, [])):
+        if strong and not model and name in (settings.AI_MODEL_STRONG or STRONG_MODELS.get(settings.AI_PROVIDER, [])):
             per = min(per, STRONG_TIMEOUT_S)
         try:
             extra = {"audio": audio, "attachment": attachment} if media else {}
-            text = PROVIDERS[settings.AI_PROVIDER](system, user, model, per, **extra)
-            _state.model = model
+            text = PROVIDERS[settings.AI_PROVIDER](system, user, name, per, **extra)
+            _state.model = name
             return text
         except Unavailable as e:
             err = e
-            _down[model] = time.monotonic() + DOWN_S
+            _down[name] = time.monotonic() + (max(DOWN_S, min(e.retry_s, 1800)) if isinstance(e, QuotaExceeded) else DOWN_S)
     raise err or Unavailable("AI javob bermadi")
 
 
-def complete_json(system, user, strong=False, audio=None, attachment=None, timeout=None):
-    text = complete(system, user, strong, audio=audio, attachment=attachment, timeout=timeout).strip()
+def complete_json(system, user, strong=False, audio=None, attachment=None, timeout=None, model=None):
+    text = complete(system, user, strong, audio=audio, attachment=attachment, timeout=timeout, model=model).strip()
     if text.startswith("```"):
         text = text.strip("`")
         text = text[text.find("{"):]

@@ -1,6 +1,7 @@
 import datetime
 import re
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.http import Http404, HttpResponse, StreamingHttpResponse
 from django.utils import timezone
@@ -18,7 +19,7 @@ from apps.core.pagination import Pagination
 from apps.core.viewsets import AuditedModelViewSet, BranchScopedSerializerMixin
 from apps.education.models import Attendance, Contract
 
-from . import ai_notes, auto_sms, lookup, people, services, sms
+from . import ai_notes, auto_sms, lookup, operator, people, services, sms
 from .models import CallDevice, CallRecord, CallRecording, CallSuggestion, SmsMessage, SmsRule, SmsTemplate
 
 D = CallRecord.Direction
@@ -66,6 +67,57 @@ class LookupView(DeviceAPIView):
         if not device:
             return Response({"detail": "Qurilma ulanmagan", "code": "device_unauthorized"}, status=status.HTTP_401_UNAUTHORIZED)
         return Response(lookup.card(device, request.query_params.get("phone", "")))
+
+
+class HistoryView(DeviceAPIView):
+    """GET ?phone= → shu raqam bilan yozuvi bor qo'ng'iroqlar (telefon ilovasi: raqam sahifasidagi ▶ tugma). Faqat qurilma filiali, oxirgi 100 ta.
+    [{id, at (qo'ng'iroq boshlangan vaqt, ms — telefon jurnali bilan solishtiriladi), duration, audio_duration, agent}]"""
+
+    def get(self, request):
+        device = _device(request)
+        if not device:
+            return Response({"detail": "Qurilma ulanmagan", "code": "device_unauthorized"}, status=status.HTTP_401_UNAUTHORIZED)
+        phone = services.normalize(request.query_params.get("phone", ""))
+        if not phone:
+            return Response({"calls": []})
+        rows = CallRecord.objects.filter(branch_id=device.branch_id, phone=phone).exclude(audio="").select_related("agent").order_by("-started_at")[:100]
+        return Response({"calls": [{"id": str(r.pk), "at": int(r.started_at.timestamp() * 1000), "duration": r.duration, "audio_duration": r.audio_duration,
+                                    "agent": r.agent.full_name if r.agent_id else ""} for r in rows]})
+
+
+class AudioView(DeviceAPIView):
+    """GET /calls/audio/<id>/ — suhbat yozuvi (Range bilan; telefon o'ynatgichi oldinga o'tkaza oladi). Faqat qurilma filialining yozuvlari."""
+
+    def get(self, request, pk):
+        device = _device(request)
+        if not device:
+            return Response({"detail": "Qurilma ulanmagan", "code": "device_unauthorized"}, status=status.HTTP_401_UNAUTHORIZED)
+        try:
+            rec = CallRecord.objects.filter(pk=pk, branch_id=device.branch_id).exclude(audio="").first()
+        except (ValueError, DjangoValidationError):
+            rec = None
+        if not rec:
+            raise Http404
+        return _ranged(request, rec, services.audio_content_type(rec))
+
+
+class OperatorView(DeviceAPIView):
+    """GET → {operator, choices}. POST {user: id | null, at: qo'ng'iroq boshlangan vaqt (ms, ixtiyoriy)} — telefondan operatorni tanlash.
+    `at` berilsa tanlov o'sha paytdan boshlab hisoblanadi: qo'ng'iroq paytida tanlansa ham shu qo'ng'iroq to'g'ri xodimga yoziladi."""
+
+    def get(self, request):
+        device = _device(request)
+        if not device:
+            return Response({"detail": "Qurilma ulanmagan", "code": "device_unauthorized"}, status=status.HTTP_401_UNAUTHORIZED)
+        return Response(operator.payload(device))
+
+    def post(self, request):
+        device = _device(request)
+        if not device:
+            return Response({"detail": "Qurilma ulanmagan", "code": "device_unauthorized"}, status=status.HTTP_401_UNAUTHORIZED)
+        if not operator.choose(device, request.data.get("user"), request.data.get("at")):
+            return Response({"detail": "Bunday xodim topilmadi"}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(operator.payload(device))
 
 
 class NamesView(DeviceAPIView):

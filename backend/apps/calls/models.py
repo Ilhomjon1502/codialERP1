@@ -30,6 +30,10 @@ class CallDevice(BaseModel):
     pair_expires_at = models.DateTimeField(null=True, blank=True)
     paired_at = models.DateTimeField("Ulangan vaqti", null=True, blank=True)
     last_seen_at = models.DateTimeField("Oxirgi aloqa", null=True, blank=True)
+    # Telefondagi joriy operator (2026-12-17): qo'ng'iroq ekranida ko'rinadi, qo'ng'iroq jurnalga tushganda `CallRecord.agent` shundan olinadi
+    operator = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="Telefondagi operator")
+    operator_at = models.DateTimeField("Operator belgilangan vaqt", null=True, blank=True)
+    last_card_at = models.DateTimeField("Oxirgi qo'ng'iroq kartasi", null=True, blank=True)  # kartadan keyin 10 daqiqa kirish operatorni almashtirmaydi
     app_version = models.CharField("Ilova versiyasi", max_length=20, blank=True)
     recorder_down_at = models.DateTimeField("Yozuvchi o'chgan vaqt", null=True, blank=True)  # ilova xabar beradi (Shizuku); bo'sh — ishlayapti
 
@@ -75,6 +79,11 @@ class CallRecord(BaseModel):
     audio_at = models.DateTimeField("Yozuv yuklangan vaqt", null=True, blank=True)
     audio_tg_at = models.DateTimeField("Yozuv Telegram guruhiga yuborilgan vaqt", null=True, blank=True)  # Instagram lidlari bilan suhbat (ig_audio.py)
     rec_alert_at = models.DateTimeField("Yozuv to'liq emasligi haqida xabar berilgan vaqt", null=True, blank=True)  # rec_watch.py
+    # Kim gaplashgan (2026-12-17): qo'ng'iroq boshlangan paytdagi telefon operatori; AI suhbatda boshqa ism eshitsa Bosh menejer tasdiqlaydi
+    agent = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="Gaplashgan xodim")
+    agent_source = models.CharField("Xodim qayerdan", max_length=12, blank=True)  # operator | confirmed | manual
+    agent_heard = models.CharField("Suhbatda eshitilgan ism", max_length=60, blank=True)
+    agent_check_at = models.DateTimeField("Ism tekshiruvi menejerga yuborilgan vaqt", null=True, blank=True)
 
     class Meta:
         verbose_name = "Qo'ng'iroq"
@@ -275,3 +284,66 @@ class CallRecording(BaseModel):
 
     def __str__(self):
         return f"{self.started_at:%Y-%m-%d %H:%M} {self.number or '—'} {self.duration}s"
+
+
+class OperatorLog(BaseModel):
+    """Telefon operatori tarixi (2026-12-17): qo'ng'iroq jurnalga kech tushsa ham, boshlangan paytdagi operator topiladi. user bo'sh — operator tozalangan."""
+
+    class Source(models.TextChoices):
+        LOGIN = "login", "ERP'ga kirdi"
+        ERP = "erp", "ERP tugmasi"
+        PHONE = "phone", "Telefondan tanlandi"
+        RESET = "reset", "Kun boshida tozalandi"
+
+    device = models.ForeignKey(CallDevice, on_delete=models.CASCADE, related_name="operator_log")
+    user = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    at = models.DateTimeField(db_index=True)
+    source = models.CharField(max_length=8, choices=Source.choices)
+
+    class Meta:
+        verbose_name = "Operator tarixi"
+        verbose_name_plural = "Operator tarixi"
+        ordering = ["-at"]
+        indexes = [models.Index(fields=["device", "at"])]
+
+    def __str__(self):
+        return f"{self.at:%d.%m %H:%M} {self.user_id or '—'}"
+
+
+class CallAnalysis(BaseModel):
+    """Qo'ng'iroqning AI tahlili (2026-12-17): maqsad (sotuv/yo'q), transkript va 100 ballik rubrika (docs/sales_ai/04). Bir qo'ng'iroq + bir rubrika versiyasi = bitta yozuv.
+    Ball modeldan emas, server hisobidan (`analysis.rescore`). Hozircha natija faqat Bosh menejer va Asoschiga (19:00)."""
+
+    class State(models.TextChoices):
+        QUEUED = "queued", "Navbatda"
+        PROCESSING = "processing", "Tahlil qilinmoqda"
+        DONE = "done", "Tayyor"
+        SKIPPED = "skipped", "Sotuv emas / o'tkazildi"
+        FAILED = "failed", "Xato"
+
+    call = models.ForeignKey(CallRecord, on_delete=models.CASCADE, related_name="analyses")
+    status = models.CharField(max_length=10, choices=State.choices, default=State.QUEUED, db_index=True)
+    purpose = models.CharField("Maqsad", max_length=20, blank=True)
+    is_sales = models.BooleanField("Sotuv qo'ng'irog'i", default=False)
+    score = models.PositiveSmallIntegerField("Ball (100 dan)", null=True, blank=True)
+    coverage = models.CharField("Qamrov", max_length=10, blank=True)  # full | partial
+    transcript = models.TextField("Transkript", blank=True)
+    result = models.JSONField("Natija", default=dict, blank=True)
+    provider = models.CharField(max_length=20, blank=True)
+    model = models.CharField(max_length=60, blank=True)
+    prompt_version = models.CharField(max_length=10, blank=True)
+    rubric_version = models.CharField(max_length=10)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    error = models.CharField(max_length=300, blank=True)
+    digest_at = models.DateTimeField("19:00 xabarga kiritilgan vaqt", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Qo'ng'iroq tahlili"
+        verbose_name_plural = "Qo'ng'iroq tahlillari"
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["call", "rubric_version"], name="uniq_analysis_per_rubric")]
+        indexes = [models.Index(fields=["status", "created_at"])]
+
+    def __str__(self):
+        return f"{self.call_id} {self.status} {self.score if self.score is not None else '—'}"

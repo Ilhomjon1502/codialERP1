@@ -10,8 +10,9 @@ import time
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
+from django.utils import timezone
 
-from apps.calls import ai_notes, auto_sms, ig_audio, rec_watch
+from apps.calls import ai_notes, auto_sms, coach, ig_audio, operator, rec_watch
 from apps.notifications import ig_leads, reminders, services, webapp
 from apps.notifications.models import TelegramLink
 from apps.tasks import daily
@@ -65,6 +66,13 @@ class Command(BaseCommand):
                     ig_audio.tick()  # Instagram/Facebook lidlari bilan suhbat audiolari — Asoschiga
                     rec_watch.tick()  # yozuv uzilgan/bo'sh suhbatlar haqida qabul xodimlariga (Shizuku o'chgan bo'lishi mumkin)
                     ai_notes.tick()  # suhbat yozuvidan lid izohi va qayta bog'lanish taklifi (bosh sahifada tasdiqlanadi)
+                    operator.reset_daily()  # 08:00 dan keyin kechagi telefon operatori tozalanadi
+                    coach.agent_checks()  # AI suhbatda boshqa ism eshitgan bo'lsa — Bosh menejerga audio va tasdiq tugmalari
+                    if settings.CALL_COACH and coach.due():  # 19:00 dan keyin, kuniga bir marta; Gemini tahlili bu yerda EMAS (cron `call_coach --analyze`, bot bloklanmasin)
+                        try:
+                            coach.digest(day=timezone.localdate(), now=timezone.now())
+                        except Exception:  # noqa: BLE001 — xulosa xatosi qolgan eslatmalarni to'xtatmasin
+                            log.exception("Qo'ng'iroq tahlili xulosasi yuborilmadi")
                     ig_leads.tick()  # Instagram target lidlari jadvali (har 5 daqiqada o'zi tekshiradi)
                     services.stuck_alert()  # navbat uzoq yuborilmasa — Bosh menejerga pochta
                 services.send_pending()
@@ -114,6 +122,9 @@ class Command(BaseCommand):
         elif data.startswith("lc:") and chat:  # lidga qayta bog'lanish: Qo'ng'iroq qilindi / +1 soat / Ertaga
             close_old_connections()
             text = services.lead_callback_from_telegram(chat, data)
+        elif data.startswith("cn:") and chat:  # qo'ng'iroqda kim gaplashgani: tasdiqlash / operator qolsin
+            close_old_connections()
+            text = coach.on_callback(chat, data)
         elif data.startswith("ap:") and chat:  # tasdiqlash tugmalari: chegirma, naqdsiz to'lov, o'tkazma, qoldirilgan dars
             close_old_connections()
             text = services.approve_from_telegram(chat, data)
