@@ -3,6 +3,9 @@
 Bu modul transkriptdan va'dalarni ajratadi (`extract`, Gemini matn rejimida — audio qayta yuborilmaydi, shuning uchun eski tahlillarga ham qo'llanadi).
 Tizim bilan solishtirish — `verify.py` (Gemini'siz, faqat ERP bazasi).
 
+2026-12-18: lidga bog'langan qo'ng'iroqlarda shu chaqiruvning o'ziga «suhbatdan keyin izoh» ham qo'shildi (`note`: izoh, lid holati, qayta bog'lanish vaqti) —
+alohida Gemini chaqiruvi yo'q; `ai_notes.tick()` uni `CallSuggestion` ga aylantiradi (bosh sahifada administrator tasdiqlaydi).
+
 Maxfiylik: Gemini'ga transkript, sana va kurs NOMLARI ketadi; talaba ismi, qarz va telefon ERP'dan olinmaydi. Dalilsiz va'da yozilmaydi:
 iqtibos transkriptda topilmasa tashlanadi (aybdorlik «Gemini shunday dedi» ga tayanmasin).
 """
@@ -60,6 +63,20 @@ Qoidalar:
 Faqat JSON qaytar: {"claims": [{"kind": "...", "course": "", "date": "", "time": "", "quote": "", "t": 0}]}. Va'da bo'lmasa {"claims": []}."""
 
 
+NOTE_ADDON = """
+
+Qo'shimcha (bu qo'ng'iroq LIDga bog'langan): administrator ERP'ga kiritadigan izohni ham tayyorla. JSON'ga "note" kalitini qo'sh:
+"note": {"talked": true, "summary": "", "status": null, "callback_at": null, "quote": "", "t": 0}
+- talked: mijoz bilan haqiqiy gaplashildimi (avtojavob, jim yozuv, noto'g'ri raqam — false; false bo'lsa qolganlari bo'sh).
+- summary: ERP izohi uchun 1–3 qisqa jumla o'zbekcha: mijoz nima so'radi/dedi (kurs, narx, vaqt, yosh, noutbuk, qaror, e'tiroz)
+  va nima kelishildi. Faqat aytilganini yoz, telefon raqamini yozma.
+- status: lid holatini faqat suhbatdan aniq kelib chiqsa o'zgartir, aks holda null: "1" qayta bog'lanishga («keyinroq qo'ng'iroq qiling»,
+  «o'ylab ko'raman», «maslahatlashaman»), "2" yangi guruhga kutyapti, "3" sinov darsiga kelishga aniq rozi, "6" aniq rad etdi,
+  "8" keyinroq o'qiydi (oylar keyin). Hozirgi holat bilan bir xil bo'lsa null.
+- callback_at: mijoz yoki xodim aytgan KEYINGI aloqa vaqti "YYYY-MM-DD HH:MM" («ertaga kechqurun» → 18:00, «ertaga ertalab» → 10:00,
+  «haftadan keyin» → 7 kun keyin 10:00), aytilmagan bo'lsa null.
+- quote, t: status yoki callback_at ni asoslagan iqtibos (transkriptdagi aynan so'zlar, ≤120 belgi). Iqtibos bo'lmasa status va callback_at ni null qoldir."""
+
 def course_names():
     return list(Course.objects.filter(status=Status.ACTIVE).values_list("name", flat=True)[:60])
 
@@ -90,6 +107,23 @@ def normalize(raw, call, transcript, names):
     return out[:MAX_ITEMS]
 
 
+def normalize_note(raw, call, transcript):
+    """`note` ni tozalaydi. Holat va vaqt faqat iqtibosi transkriptda topilsa qoladi (uydirma bo'lmasin); izoh esa har holda. Qaytaradi: dict yoki {talked: False}."""
+    raw = raw.get("note") if isinstance(raw, dict) else None
+    if not isinstance(raw, dict) or not raw.get("talked"):
+        return {"talked": False}
+    verified = quote_ok(raw.get("quote"), _norm(transcript))
+    status = str(raw.get("status") or "").strip()
+    if status not in ("1", "2", "3", "6", "8") or status == call.lead.status or not verified:
+        status = ""
+    at = ""
+    if verified:
+        m = re.fullmatch(r"(\d{4}-\d{2}-\d{2}) (\d{1,2}):(\d{2})", str(raw.get("callback_at") or "").strip())
+        at = f"{m[1]} {int(m[2]):02d}:{m[3]}" if m and int(m[2]) < 24 and int(m[3]) < 60 else ""
+    return {"talked": True, "summary": " ".join(str(raw.get("summary") or "").split())[:1000], "status": status, "callback_at": at,
+            "why": _text(raw.get("quote"), 160) if verified else ""}
+
+
 def extract(an, now=None):
     """Bitta tahlilning transkriptidan va'dalarni ajratadi va `an.result["claims"]` ga yozadi. Xatoda urinish soni oshadi (qayta urinish `pending` da)."""
     now = now or timezone.now()
@@ -98,11 +132,16 @@ def extract(an, now=None):
     claims = {"v": VERSION, "at": now.isoformat(), "attempts": int(prev.get("attempts", 0)) + 1, "items": []}
     names = course_names()
     day = timezone.localtime(call.started_at)
+    lead = call.lead if call.lead_id else None
+    hint = f"Lid hozirgi holati: {lead.status} — {lead.get_status_display()}; kurs: {lead.course.name if lead.course_id else 'ko`rsatilmagan'}.\n" if lead else ""
     user = (f"Qo'ng'iroq sanasi: {day:%Y-%m-%d} ({WEEKDAYS[day.weekday()]}), soat {day:%H:%M}. "
-            f"Yo'nalish: {'kiruvchi' if call.direction == CallRecord.Direction.INCOMING else 'chiquvchi'}.\nKurslar: {', '.join(names) or 'yo`q'}.\n\nTranskript:\n{an.transcript}")
+            f"Yo'nalish: {'kiruvchi' if call.direction == CallRecord.Direction.INCOMING else 'chiquvchi'}.\n{hint}"
+            f"Kurslar: {', '.join(names) or 'yo`q'}.\n\nTranskript:\n{an.transcript}")
     try:
-        raw = providers.complete_json(SYSTEM, user, timeout=TIMEOUT_S)  # oddiy matn vazifasi: tez lite model, kuchli modelning limiti audio tahlilga qolsin
+        raw = providers.complete_json(SYSTEM + (NOTE_ADDON if lead else ""), user, timeout=TIMEOUT_S)  # oddiy matn vazifasi: tez lite model, kuchli modelning limiti audio tahlilga qolsin
         claims["items"] = normalize(raw, call, an.transcript, names)
+        if lead:
+            claims["note"] = normalize_note(raw, call, an.transcript)
         claims["done"] = True
         claims["usage"], claims["model"] = providers.used_usage(), providers.used_model()
     except Exception as e:  # noqa: BLE001 — bitta xato navbatni to'xtatmasin
@@ -119,11 +158,11 @@ def pending(now=None, limit=10):
     """Transkripti bor, lekin va'dalari hali ajratilmagan tahlillar (xato bo'lsa — RETRY_AFTER dan keyin, MAX_ATTEMPTS martagacha)."""
     now = now or timezone.now()
     qs = (CallAnalysis.objects.filter(status__in=(CallAnalysis.State.DONE, CallAnalysis.State.SKIPPED), call__started_at__gte=now - WINDOW)
-          .exclude(transcript="").select_related("call").order_by("call__started_at"))
+          .exclude(transcript="").select_related("call__lead__course").order_by("call__started_at"))
     out = []
     for an in qs:
         c = (an.result or {}).get("claims") or {}
-        if c.get("done"):
+        if c.get("done") and not (an.call.lead_id and "note" not in c):  # lid qo'ng'irog'ida «note» bo'lmasa (eski tahlil) — bir marta qayta ajratiladi
             continue
         if c and (c.get("attempts", 0) >= MAX_ATTEMPTS or (c.get("at") and now - datetime.datetime.fromisoformat(c["at"]) < RETRY_AFTER)):
             continue
@@ -145,6 +184,9 @@ def run(limit=10, now=None):
 
 def _mark_empty(an):
     """Juda qisqa transkript: va'da yo'q, Gemini'ga murojaat qilinmaydi."""
-    an.result = {**(an.result or {}), "claims": {"v": VERSION, "at": timezone.now().isoformat(), "attempts": 0, "items": [], "done": True}}
+    claims = {"v": VERSION, "at": timezone.now().isoformat(), "attempts": 0, "items": [], "done": True}
+    if an.call.lead_id:
+        claims["note"] = {"talked": False}
+    an.result = {**(an.result or {}), "claims": claims}
     an.save(update_fields=["result", "updated_at"])
     return False

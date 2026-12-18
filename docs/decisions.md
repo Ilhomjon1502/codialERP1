@@ -278,3 +278,10 @@
 - **Maxfiylik:** Gemini'ga ovoz ketadi (ism/telefon yuborilmaydi). Sabab: AI tahlil faqat ovozdan mumkin. `AI_CALL_NOTES=0` o'chiradi. Pullik Gemini tarifi tavsiya etiladi.
 - **APK:** o'zgarmaydi — yozuvni 1.4 allaqachon yuklaydi, tahlil serverda.
 
+## 2026-12-18 — AI taklifi va qo'ng'iroq tahlili birlashtirildi
+
+- **Qaror:** suhbatdan keyingi AI taklifi alohida Gemini chaqiruvini yo'qotdi. Qo'ng'iroq: (1) `analysis.py` — audio → transkript va ball (Gemini, audio), (2) `claims.py` — transkript → va'dalar **va**, lidga bog'langan bo'lsa, `note` (Gemini, matn). Taklif `ai_notes.tick()` da `note` dan bazadan yasaladi. Avval 3 ta chaqiruv edi (audio ikki marta), endi 2 ta.
+- **Nazorat:** `note` dagi lid holati va qayta bog'lanish vaqti faqat iqtibosi transkriptda topilsa qoladi (va'dalardagi qoida bilan bir xil); izoh har holda taklif qilinadi.
+- **Eski tahlillar:** lid qo'ng'irog'ida `note` yo'q bo'lsa (3 kun ichida), `claims.pending` uni bir marta qayta ajratadi.
+- **Bog'liqlik:** taklif `CALL_COACH=1` ga bog'liq. Tasdiqlanmagan taklif 3 kunda eskiradi.
+
