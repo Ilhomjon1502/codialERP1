@@ -630,7 +630,7 @@
   // «Bugungi ish» ko'rinishi (hozircha Administrator+Hisobchi): topshiriqlar, qayta bog'lanish lidlari, kelmaganlar
   const isWorkRole = () => A.me().role === 'ADMINISTRATOR_HISOBCHI'; // faqat «Bugungi ish» (statistika kartalarisiz)
   const showsWork = () => isWorkRole() || A.me().role === 'BOSH_MENEJER'; // Bosh menejerda statistika kartalari ham qoladi
-  function workHTML(w, ib) {
+  function workHTML(w, ib, sg) {
     const tel = (p) => (p ? `<a href="tel:+998${esc(p)}">${esc(p)}</a>` : '');
     const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
     const dm = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -661,8 +661,24 @@
         ${late && o.notes.length ? `<span class="muted small">💬 ${esc(o.notes[o.notes.length - 1].comment.slice(0, 100))}</span>` : ''}
         ${canL ? `<div class="work-act">${btn('ib-talk', o.id, '💬 Gaplashdim')}${btn('ib-link', o.id, o.known && o.known.lead ? "🔗 Lidga bog'lash" : "＋ Lidga qo'shish", 'ghost')}</div>` : ''}</li>`;
     }) : [];
+    // Suhbatdan keyingi AI taklifi: administrator maydonlarni tahrirlab «Saqlash»ni bosadi — o'zi hech narsa yozilmaydi
+    const LSt = A.LEAD_STATUSES;
+    const sgRows = (sg || []).map((x) => {
+      const l = x.lead || {};
+      const opts = [['', `Holat o'zgarmasin (${l.status}. ${LSt[l.status] || ''})`], ...Object.entries(LSt).filter(([k]) => k !== l.status).map(([k, t]) => [k, `${k}. ${t}`])];
+      return `<li class="ai-sg" data-sg="${x.id}">
+        <a href="#/leads"><b>${esc(l.name || '—')}</b></a><span class="muted small">${esc(l.course || '')} · ${tel(x.phone)} · ${esc(x.direction)} ${dm(x.started_at)} ${hm(x.started_at)}, ${Math.floor(x.duration / 60)}:${String(x.duration % 60).padStart(2, '0')}</span>
+        <textarea class="f-input" rows="3" data-f="comment" placeholder="Suhbat haqida izoh">${esc(x.comment)}</textarea>
+        <div class="ai-sg-row"><select class="f-input" data-f="status">${opts.map(([k, t]) => `<option value="${k}" ${k === (x.status || '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+          <input class="f-input" type="datetime-local" data-f="callback_at" value="${x.callback_at ? x.callback_at.slice(0, 16) : ''}" title="Qayta bog'lanish sana va vaqti"></div>
+        ${x.note ? `<span class="muted small">🤖 ${esc(x.note)}</span>` : ''}
+        <div class="work-act">${btn('sg-save', x.id, '✅ Saqlash', 'primary')}${x.has_audio && A.can('call_audio') ? `<button type="button" class="btn sm ghost" data-act="call-play" data-id="${x.call}">▶ Yozuv</button>` : ''}${btn('sg-dismiss', x.id, '❌ Rad etish', 'ghost')}</div></li>`;
+    });
+    const sgCard = sgRows.length ? `<section class="card work-card ai-sg-card"><div class="work-h"><h3>🤖 Suhbatdan keyin — tasdiqlang <span class="badge orange">${sgRows.length}</span></h3></div>
+      <div class="muted small">AI suhbat yozuvini tingladi. Tekshiring, kerak bo'lsa tahrirlang va «Saqlash»ni bosing.</div><ul class="work-list">${sgRows.join('')}</ul></section>` : '';
     const ibCard = ib ? card('📷 Instagram/sayt lidlari', '#/inbox', { total: ib.summary.new + ib.summary.due }, ibRows, "Yangi lid yo'q ✨") : '';
     return `<div class="work-grid">
+      ${sgCard}
       ${card('📌 Bugungi topshiriqlar', '#/tasks', w.tasks, tasks, "Bugun topshiriq yo'q ✨")}
       ${ibCard}
       ${card('⏰ Lidlar vaqti', '#/leads', w.leads, leads, "Muddati kelgan lid yo'q ✨")}
@@ -700,13 +716,33 @@
     }
     save({ contact: val });
   };
+  // Suhbatdan keyingi AI taklifi: maydonlar kartochkada tahrirlanadi, saqlanganda server save_call_note qoidalarini qo'llaydi
+  const sgBox = (el) => el.closest('[data-sg]');
+  const sgVal = (box, f) => box.querySelector(`[data-f="${f}"]`).value;
+  A.act['sg-save'] = async (el) => {
+    const box = sgBox(el);
+    const comment = sgVal(box, 'comment').trim();
+    if (!comment) { A.toast("Izoh bo'sh bo'lmasin", 'warn'); return; }
+    const body = { comment, status: sgVal(box, 'status') };
+    if (sgVal(box, 'callback_at')) body.callback_at = sgVal(box, 'callback_at');
+    el.disabled = true;
+    try {
+      await A.http.post(`/call-suggestions/${el.dataset.id}/apply/`, body);
+      workDone('Lidga yozildi');
+    } catch (e) {
+      el.disabled = false;
+      const m = e.data && e.data.callback_at ? e.data.callback_at[0] : e.message;
+      A.toast(m || 'Xatolik', 'warn');
+    }
+  };
+  A.act['sg-dismiss'] = (el) => A.http.post(`/call-suggestions/${el.dataset.id}/dismiss/`).then(() => workDone('Rad etildi'), (e) => A.toast(e.message || 'Xatolik', 'warn'));
   A.page('dashboard', {
     title: 'Bosh sahifa',
     section: 'dashboard',
     async load() {
       const get = (ok, path) => (ok ? A.http.get(path) : Promise.resolve(null));
       const ah = isWorkRole();
-      const [, debt, contracts, summary, pays, , , sched, , work, inbox] = await Promise.all([
+      const [, debt, contracts, summary, pays, , , sched, , work, inbox, sugg] = await Promise.all([
         A.reloadGroups(),
         get(!ah && A.can('debtors'), '/debtors/'),
         get(!ah && A.can('contracts'), '/contracts/?page_size=1'),
@@ -718,8 +754,9 @@
         A.reloadTaskSummary ? A.reloadTaskSummary() : null,
         get(showsWork(), '/dashboard/work/'),
         get(showsWork() && A.canInbox && A.canInbox(), '/inbox-leads/due/'),
+        showsWork() && A.can('leads', 'a') ? A.http.get('/call-suggestions/').catch(() => []) : [],
       ]);
-      dash = { debt, counts: contracts ? contracts.counts : null, summary, pays, sched, work, inbox };
+      dash = { debt, counts: contracts ? contracts.counts : null, summary, pays, sched, work, inbox, sugg };
     },
     render() {
       const me = A.me();
@@ -733,7 +770,7 @@
       return `${A.head(`Assalomu alaykum, ${esc(me.full_name.split(' ')[0])}!`, `${A.WD_FULL[A.isoWeekday(A.today())]}, ${A.fdate(A.today())} · ${esc(A.ROLES[me.role])}`)}
         ${unapproved.length && A.can('settings') ? `<div class="alert warn">${A.icon('alert')}<div><b>${A.ymLabel(ym)} uchun oydagi dars soni tasdiqlanmagan:</b> ${unapproved.map((p) => esc(p.name)).join(', ')}. <a href="#/settings?tab=freq">Tekshirish va tasdiqlash →</a></div></div>` : ''}
         ${(() => { const ts = A.S.taskSummary; return ts && ts.in_open ? `<div class="alert ${ts.in_overdue ? 'danger' : 'info'}">${A.icon('task')}<div><b>Sizda ${ts.in_open} ta ochiq topshiriq${ts.in_overdue ? `, ${ts.in_overdue} tasining muddati o'tgan` : ''}.</b> <a href="#/tasks">Topshiriqlarni ochish →</a></div></div>` : ''; })()}
-        ${dash.work ? workHTML(dash.work, dash.inbox) : ''}
+        ${dash.work ? workHTML(dash.work, dash.inbox, dash.sugg) : ''}
         ${sm && (sm.makeups_open || []).length ? `<div class="alert warn">${A.icon('alert')}<div><b>Yetkazilgan darslar uchun so'rov yuboring:</b> ${sm.makeups_open.map((o) => `<a href="#" data-act="open-absent" data-id="${o.month}">${A.ymLabel(o.month)} — ${o.count} ta besabab dars</a>${o.deadline ? ` <b>(${A.fdate(o.deadline)} gacha)</b>` : ''}`).join(' · ')}. Darsni keyin o'tgan bo'lsangiz, «Kelmaganlar»da «Darsni yetkazdim» tugmasini bosing.</div></div>` : ''}
         ${isWorkRole() ? '' : `<div class="stats">
           ${dash.pays ? A.stat("Bugungi to'lovlar", A.money(Number(dash.pays.cash) + Number(dash.pays.noncash)), `Naqd: ${A.num(dash.pays.cash)} · Naqdsiz: ${A.num(dash.pays.noncash)}`, '', '#/payments') : ''}

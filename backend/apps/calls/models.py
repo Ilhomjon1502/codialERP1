@@ -210,6 +210,46 @@ class SmsRule(BaseModel):
         return f"{self.get_key_display()} ({self.branch})"
 
 
+class CallSuggestion(BaseModel):
+    """Suhbatdan keyin AI taklifi (2026-12-18): suhbat yozuvidan lid izohi, holati va qayta bog'lanish vaqti. Hech narsa o'zi yozilmaydi —
+    administrator bosh sahifada tahrirlab tasdiqlaydi (`ai_notes.apply`) yoki rad etadi."""
+
+    class State(models.TextChoices):
+        PENDING = "Kutilmoqda", "Kutilmoqda"
+        APPLIED = "Tasdiqlandi", "Tasdiqlandi"
+        DISMISSED = "Rad etildi", "Rad etildi"
+        SKIPPED = "Kerak emas", "Kerak emas"  # suhbat bo'lmagan / yozuv bo'sh / lid o'chirilgan
+        ERROR = "Xato", "Xato"
+
+    call = models.OneToOneField(CallRecord, on_delete=models.CASCADE, related_name="suggestion", verbose_name="Qo'ng'iroq")
+    branch = models.ForeignKey("references.Branch", on_delete=models.PROTECT, related_name="call_suggestions")
+    lead = models.ForeignKey("crm.Lead", null=True, blank=True, on_delete=models.SET_NULL, related_name="call_suggestions")
+    state = models.CharField("Holat", max_length=12, choices=State.choices, default=State.PENDING, db_index=True)
+    comment = models.TextField("Taklif qilingan izoh", blank=True)
+    status = models.CharField("Taklif qilingan lid holati", max_length=1, blank=True)
+    callback_at = models.DateTimeField("Taklif qilingan qayta bog'lanish vaqti", null=True, blank=True)
+    note = models.CharField("AI izohi (nima uchun)", max_length=300, blank=True)  # suhbatdan dalil: «ertaga soat 10 da qo'ng'iroq qiling dedi»
+    model = models.CharField(max_length=60, blank=True)
+    ms = models.PositiveIntegerField(default=0)
+    tries = models.PositiveSmallIntegerField(default=0)
+    error = models.CharField(max_length=300, blank=True)
+    # tasdiqlangandagi qiymatlar (taklif bilan solishtirish — statistika: tahrirsiz tasdiqlanganlar)
+    applied_comment = models.TextField(blank=True)
+    applied_status = models.CharField(max_length=1, blank=True)
+    applied_callback_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Qo'ng'iroqdan keyingi AI taklifi"
+        verbose_name_plural = "Qo'ng'iroqdan keyingi AI takliflari"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["branch", "state"])]
+
+    def __str__(self):
+        return f"{self.call_id} {self.state}"
+
+
 class CallRecording(BaseModel):
     """Telefon yuborgan HAR BIR suhbat yozuvi (2026-11-19): qo'ng'iroqqa biriktirilgan bo'lsa ham, biriktirilmagan bo'lsa ham saqlanadi va
     «Qo'ng'iroqlar → Yozuvlar» ro'yxatida ko'rinadi. Mos qo'ng'iroq jurnalga keyinroq kelsa, o'zi biriktiriladi (`services.rematch_recordings`)."""

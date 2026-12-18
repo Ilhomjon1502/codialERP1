@@ -271,3 +271,10 @@
 - **Takror himoyasi:** shu kurs nomi bilan sertifikat bo'lsa bot yangisini bermaydi (tugmani ikki marta bosish ham xavfsiz). Taklif e'tiborsiz qolsa, «🎓 Sertifikat» tugmasi qayta so'raydi. Vaqt tugab yakunlangan test ham, ball yetarli bo'lsa, o'tgan hisoblanadi; navbatga qo'yilgan natijada tugmalar saqlanadi.
 - **Xodim uchun so'rov oynasi (buyurtmachi):** sertifikat tayyorlashda talabada shu kurs bo'yicha sertifikat bor bo'lsa (asosan botdan berilgan), «Tasdiqlash» oynasi har talaba uchun so'raydi: eski sertifikatdagi ism bilan yangisi / hozir yozilgan ism bilan yangisi / bermaslik (standart). Hech narsa xodim tanlamaguncha berilmaydi; eski sertifikat saqlanadi, yangisiga yangi raqam beriladi. 409 javobida `old_name`, `source` bor.
 
+## 2026-12-18 — Suhbatdan keyin AI taklifi
+
+- **Qaror:** suhbat yozuvidan AI izoh, lid holati va qayta bog'lanish vaqtini taklif qiladi; **hech narsa o'zi yozilmaydi**, administrator tahrirlab tasdiqlaydi (`crm.services.save_call_note` orqali — ruxsat, muddat, audit, bot xabari avvalgidek).
+- **Doira:** faqat lidga bog'langan, 15 soniyadan uzun gaplashilgan chiquvchi/kiruvchi qo'ng'iroqlar. Talaba (shartnoma, kelmagan) qo'ng'iroqlari hozircha yo'q — yozadigan joyi aniq emas.
+- **Maxfiylik:** Gemini'ga ovoz ketadi (ism/telefon yuborilmaydi). Sabab: AI tahlil faqat ovozdan mumkin. `AI_CALL_NOTES=0` o'chiradi. Pullik Gemini tarifi tavsiya etiladi.
+- **APK:** o'zgarmaydi — yozuvni 1.4 allaqachon yuklaydi, tahlil serverda.
+

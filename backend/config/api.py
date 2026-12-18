@@ -61,6 +61,7 @@ router.register("salary-payouts", pay.SalaryPayoutViewSet, basename="salary-payo
 router.register("tasks", tasks.StaffTaskViewSet, basename="task")
 router.register("certificates", certs.CertificateViewSet, basename="certificate")
 router.register("calls", calls.CallRecordViewSet, basename="call")
+router.register("call-suggestions", calls.CallSuggestionViewSet, basename="call-suggestion")
 router.register("call-devices", calls.CallDeviceViewSet, basename="call-device")
 router.register("call-recordings", calls.CallRecordingViewSet, basename="call-recording")
 router.register("sms-templates", calls.SmsTemplateViewSet, basename="sms-template")

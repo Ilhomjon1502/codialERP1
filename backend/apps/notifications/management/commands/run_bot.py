@@ -11,7 +11,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
-from apps.calls import auto_sms, ig_audio, rec_watch
+from apps.calls import ai_notes, auto_sms, ig_audio, rec_watch
 from apps.notifications import ig_leads, reminders, services, webapp
 from apps.notifications.models import TelegramLink
 from apps.tasks import daily
@@ -64,6 +64,7 @@ class Command(BaseCommand):
                     auto_sms.check_problems()
                     ig_audio.tick()  # Instagram/Facebook lidlari bilan suhbat audiolari — Asoschiga
                     rec_watch.tick()  # yozuv uzilgan/bo'sh suhbatlar haqida qabul xodimlariga (Shizuku o'chgan bo'lishi mumkin)
+                    ai_notes.tick()  # suhbat yozuvidan lid izohi va qayta bog'lanish taklifi (bosh sahifada tasdiqlanadi)
                     ig_leads.tick()  # Instagram target lidlari jadvali (har 5 daqiqada o'zi tekshiradi)
                     services.stuck_alert()  # navbat uzoq yuborilmasa — Bosh menejerga pochta
                 services.send_pending()

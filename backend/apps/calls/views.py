@@ -18,8 +18,8 @@ from apps.core.pagination import Pagination
 from apps.core.viewsets import AuditedModelViewSet, BranchScopedSerializerMixin
 from apps.education.models import Attendance, Contract
 
-from . import auto_sms, lookup, people, services, sms
-from .models import CallDevice, CallRecord, CallRecording, SmsMessage, SmsRule, SmsTemplate
+from . import ai_notes, auto_sms, lookup, people, services, sms
+from .models import CallDevice, CallRecord, CallRecording, CallSuggestion, SmsMessage, SmsRule, SmsTemplate
 
 D = CallRecord.Direction
 
@@ -353,6 +353,83 @@ class CallRecordViewSet(AuditedModelViewSet):
     @action(detail=False)
     def stats(self, request):
         return Response(services.stats(self.get_queryset()))
+
+
+class CallSuggestionSerializer(serializers.ModelSerializer):
+    """Bosh sahifadagi «AI taklifi» kartochkasi: qo'ng'iroq, lid va tahrirlanadigan qiymatlar."""
+
+    call = serializers.UUIDField(source="call_id", read_only=True)
+    started_at = serializers.DateTimeField(source="call.started_at", read_only=True)
+    duration = serializers.IntegerField(source="call.duration", read_only=True)
+    direction = serializers.CharField(source="call.direction", read_only=True)
+    phone = serializers.CharField(source="call.phone", read_only=True)
+    has_audio = serializers.SerializerMethodField()
+    audio_duration = serializers.IntegerField(source="call.audio_duration", read_only=True)
+    lead = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CallSuggestion
+        fields = ["id", "call", "started_at", "duration", "direction", "phone", "has_audio", "audio_duration", "lead", "state", "comment", "status",
+                  "callback_at", "note", "error", "created_at"]
+
+    def get_has_audio(self, s):
+        return bool(s.call.audio)
+
+    def get_lead(self, s):
+        ld = s.lead
+        if not ld:
+            return None
+        return {"id": ld.pk, "name": ld.student.full_name, "course": ld.course.name if ld.course_id else "", "status": ld.status,
+                "callback_at": ld.callback_at, "group": ld.group.name if ld.group_id else ""}
+
+
+class CallSuggestionApplySerializer(serializers.Serializer):
+    comment = serializers.CharField()
+    status = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    callback_at = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class CallSuggestionViewSet(AuditedModelViewSet):
+    """Suhbatdan keyingi AI takliflari. Ruxsat — «Lidlar» bo'limi (ko'rish: v; tasdiqlash/rad etish: a). ?state=Kutilmoqda (standart) | all."""
+
+    section = "leads"
+    branch_field = "branch"
+    serializer_class = CallSuggestionSerializer
+    http_method_names = ["get", "post", "head", "options"]
+    action_ops = {"apply": "a", "dismiss": "a", "stats": "v"}
+    pagination_class = None
+    queryset = CallSuggestion.objects.select_related("call", "lead__student", "lead__course", "lead__group")
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == "list":
+            if not perms.can(self.request.user, "leads", "a"):  # ro'yxatda faqat izoh yozishi mumkin bo'lganlar (ustoz va h.k. emas)
+                return qs.none()
+            state = self.request.query_params.get("state") or CallSuggestion.State.PENDING
+            if state != "all":
+                qs = qs.filter(state=state)
+            qs = qs.order_by("-call__started_at")[:50] if state == CallSuggestion.State.PENDING else qs.order_by("-call__started_at")[:200]
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed("POST")
+
+    @action(detail=True, methods=["post"])
+    def apply(self, request, pk=None):
+        ser = CallSuggestionApplySerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        d = ser.validated_data
+        sug = ai_notes.apply(request.user, self.get_object(), d["comment"], (d.get("status") or "").strip(), d.get("callback_at"))
+        return Response(self.get_serializer(sug).data)
+
+    @action(detail=True, methods=["post"])
+    def dismiss(self, request, pk=None):
+        return Response(self.get_serializer(ai_notes.dismiss(request.user, self.get_object())).data)
+
+    @action(detail=False)
+    def stats(self, request):
+        qs = super().get_queryset()
+        return Response(ai_notes.stats(qs.filter(created_at__gte=timezone.now() - datetime.timedelta(days=30))))
 
 
 class CallRecordingSerializer(serializers.ModelSerializer):
