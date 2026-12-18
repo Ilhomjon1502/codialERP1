@@ -17,6 +17,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.crm import services as crm
 
+from .claims import wants_note
 from .models import CallAnalysis, CallSuggestion
 
 log = logging.getLogger(__name__)
@@ -57,18 +58,28 @@ def from_note(an, now=None):
     return CallSuggestion.objects.create(call=call, branch_id=call.branch_id, lead_id=call.lead_id, model=an.model, **fields)
 
 
+def drop_irrelevant():
+    """Kutilayotgan takliflardan o'qiyotgan talaba yoki lid savdosiga aloqasiz suhbatlarni olib tashlaydi (lid keyin o'qishni boshlagan, shartnoma tuzilgan bo'lishi mumkin)."""
+    for sug in CallSuggestion.objects.filter(state=S.PENDING).select_related("call", "lead__student"):
+        an = CallAnalysis.objects.filter(call=sug.call).order_by("-created_at").first()
+        if an is None or not wants_note(an):
+            sug.state, sug.error = S.SKIPPED, "O'quvchi o'qiyapti yoki lid savdosi emas"
+            sug.save(update_fields=["state", "error", "updated_at"])
+
+
 def tick(now=None):
     """Tayyor tahlillardan takliflar yasaydi, eskirganlarni ro'yxatdan oladi. Qaytaradi: yaratilgan takliflar soni."""
     if not enabled():
         return 0
     now = now or timezone.now()
     CallSuggestion.objects.filter(state=S.PENDING, created_at__lt=now - EXPIRE).update(state=S.SKIPPED, error="Eskirdi")
+    drop_irrelevant()
     qs = (CallAnalysis.objects.filter(status__in=(CallAnalysis.State.DONE, CallAnalysis.State.SKIPPED), call__lead__isnull=False, call__lead__is_deleted=False,
                                       call__started_at__gte=now - WINDOW, call__suggestion__isnull=True, result__claims__done=True)
           .select_related("call__lead").order_by("call__started_at"))
     n = 0
     for an in qs[:PER_TICK]:
-        if "note" in ((an.result or {}).get("claims") or {}):  # eski tahlil: `claims.pending` «note» ni qo'shib chiqquncha kutiladi
+        if "note" in ((an.result or {}).get("claims") or {}) and wants_note(an):  # eski tahlil: `claims.pending` «note» ni qo'shib chiqquncha kutiladi
             from_note(an, now)
             n += 1
     return n

@@ -9,7 +9,7 @@ from django.utils import timezone
 from apps.ai_assistant import providers
 from apps.calls import ai_notes, claims
 from apps.calls.models import CallAnalysis, CallRecord, CallSuggestion
-from apps.crm.models import Lead, LeadComment
+from apps.crm.models import Lead, LeadComment, Student
 from apps.references.models import LeadSource
 from tests.test_calls import device  # noqa: F401 — fixture
 from tests.test_education import world  # noqa: F401 — fixture
@@ -40,13 +40,14 @@ def note_raw(**kw):
     return {"talked": True, "summary": "Frontend narxini so'radi, ertaga javob beradi.", "status": "1", "callback_at": when(days=1), "quote": QUOTE, "t": 50, **kw}
 
 
-def mk(world, device, status="2", transcript=TRANSCRIPT, lead=True):  # noqa: F811
+def mk(world, device, status="2", transcript=TRANSCRIPT, lead=True, student=None, purpose=""):  # noqa: F811
     src, _ = LeadSource.objects.get_or_create(name="Instagram")
-    ld = Lead.objects.create(branch=world["branch"], student=world["students"][0], source=src, course=world["course"], status=status) if lead else None
+    student = student or Student.objects.create(branch=world["branch"], first_name="Zafarbek", last_name="Qodirov", phone1="900000000")  # shartnomasiz — haqiqiy lid
+    ld = Lead.objects.create(branch=world["branch"], student=student, source=src, course=world["course"], status=status) if lead else None
     now = timezone.now()
     rec = CallRecord.objects.create(device=device, branch=world["branch"], external_id="1-1", direction="Chiquvchi", number="+998900000000", phone="900000000",
                                     started_at=now - H(minutes=12), duration=90, lead=ld, audio_duration=88, audio_size=5000, audio_at=now - H(minutes=10))
-    an = CallAnalysis.objects.create(call=rec, status=CallAnalysis.State.DONE, transcript=transcript, rubric_version="1", model="analysis-model")
+    an = CallAnalysis.objects.create(call=rec, status=CallAnalysis.State.DONE, transcript=transcript, rubric_version="1", model="analysis-model", purpose=purpose)
     return ld, rec, an
 
 
@@ -72,7 +73,7 @@ def test_claims_call_also_returns_note_for_lead_calls(world, device, monkeypatch
     assert len(seen) == 1 and seen[0]["audio"] is None  # audio qayta yuborilmaydi
     assert "LIDga" in seen[0]["system"] and "Lid hozirgi holati: 2" in seen[0]["user"]
     # Gemini'ga ism va telefon bormaydi
-    assert world["students"][0].first_name not in seen[0]["user"] and "900000000" not in seen[0]["user"]
+    assert "Zafarbek" not in seen[0]["user"] and "Qodirov" not in seen[0]["user"] and "900000000" not in seen[0]["user"]
 
 
 def test_claims_call_without_lead_has_no_note(world, device, monkeypatch):  # noqa: F811
@@ -230,3 +231,36 @@ def test_teacher_cannot_see_or_apply(api, make_user, world, device, monkeypatch)
     sid = CallSuggestion.objects.get().pk
     assert t.post(f"/api/v1/call-suggestions/{sid}/apply/", {"comment": "x"}, format="json").status_code in (403, 404)
     assert CallSuggestion.objects.get().state == S.PENDING
+
+
+# ------------------------------------------------------------------ o'qiyotgan talaba / savdoga aloqasi yo'q suhbat — taklif chiqmaydi
+
+def test_studying_student_gets_no_note_or_suggestion(world, device, monkeypatch):  # noqa: F811
+    # lidi 5-holatda (o'qishni boshlagan) — «Keyinroq o'qiydi» taklif qilinmasin
+    _, rec, an = mk(world, device, status="5")
+    seen = []
+    run_claims(monkeypatch, an, {"claims": [], "note": note_raw()}, seen)
+    assert "note" not in an.result["claims"] and "LIDga" not in seen[0]["system"] and ai_notes.tick() == 0
+    assert not CallSuggestion.objects.exists()
+
+
+def test_student_with_contract_gets_no_note(world, device, monkeypatch):  # noqa: F811
+    _, _, an = mk(world, device, student=world["students"][0])  # shartnomasi bor
+    seen = []
+    run_claims(monkeypatch, an, {"claims": [], "note": note_raw()}, seen)
+    assert "note" not in an.result["claims"] and ai_notes.tick() == 0 and claims.pending() == []
+
+
+def test_existing_student_call_purpose_gets_no_note(world, device, monkeypatch):  # noqa: F811
+    _, _, an = mk(world, device, purpose="existing_student")
+    run_claims(monkeypatch, an, {"claims": [], "note": note_raw()})
+    assert "note" not in an.result["claims"] and ai_notes.tick() == 0
+
+
+def test_pending_suggestion_is_withdrawn_when_lead_started_studying(world, device, monkeypatch):  # noqa: F811
+    lead, rec = suggest(world, device, monkeypatch)
+    assert CallSuggestion.objects.get().state == S.PENDING
+    Lead.objects.filter(pk=lead.pk).update(status="5")  # o'qishni boshladi
+    ai_notes.tick()
+    s = CallSuggestion.objects.get()
+    assert s.state == S.SKIPPED and "o'qiyapti" in s.error

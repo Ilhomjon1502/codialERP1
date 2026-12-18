@@ -3,7 +3,7 @@
 Bu modul transkriptdan va'dalarni ajratadi (`extract`, Gemini matn rejimida — audio qayta yuborilmaydi, shuning uchun eski tahlillarga ham qo'llanadi).
 Tizim bilan solishtirish — `verify.py` (Gemini'siz, faqat ERP bazasi).
 
-2026-12-18: lidga bog'langan qo'ng'iroqlarda shu chaqiruvning o'ziga «suhbatdan keyin izoh» ham qo'shildi (`note`: izoh, lid holati, qayta bog'lanish vaqti) —
+2026-12-18: savdo lidi bilan (`wants_note`) qo'ng'iroqlarda shu chaqiruvning o'ziga «suhbatdan keyin izoh» ham qo'shildi (`note`: izoh, lid holati, qayta bog'lanish vaqti) —
 alohida Gemini chaqiruvi yo'q; `ai_notes.tick()` uni `CallSuggestion` ga aylantiradi (bosh sahifada administrator tasdiqlaydi).
 
 Maxfiylik: Gemini'ga transkript, sana va kurs NOMLARI ketadi; talaba ismi, qarz va telefon ERP'dan olinmaydi. Dalilsiz va'da yozilmaydi:
@@ -77,6 +77,20 @@ Qo'shimcha (bu qo'ng'iroq LIDga bog'langan): administrator ERP'ga kiritadigan iz
   «haftadan keyin» → 7 kun keyin 10:00), aytilmagan bo'lsa null.
 - quote, t: status yoki callback_at ni asoslagan iqtibos (transkriptdagi aynan so'zlar, ≤120 belgi). Iqtibos bo'lmasa status va callback_at ni null qoldir."""
 
+NOT_LEAD_PURPOSES = ("existing_student", "parent_progress")  # analysis.PURPOSES: mavjud o'quvchi / ota-ona bilan o'zlashtirish — lid savdosi emas
+
+
+def wants_note(an):
+    """Lid izohi (`note`) faqat haqiqiy lid bilan savdo suhbatida so'raladi. O'qiyotgan talaba (lidi 5-holatda yoki shartnomasi bor) yoki mavjud o'quvchi/ota-ona
+    bilan suhbat (dars, to'lov, kelmagani) lidga aloqasi yo'q — unga «Keyinroq o'qiydi» kabi taklif chiqmasligi kerak."""
+    from apps.crm.services import has_contract
+
+    call = an.call
+    if not call.lead_id or an.purpose in NOT_LEAD_PURPOSES:
+        return False
+    return call.lead.status != "5" and not has_contract(call.lead.student)
+
+
 def course_names():
     return list(Course.objects.filter(status=Status.ACTIVE).values_list("name", flat=True)[:60])
 
@@ -132,7 +146,7 @@ def extract(an, now=None):
     claims = {"v": VERSION, "at": now.isoformat(), "attempts": int(prev.get("attempts", 0)) + 1, "items": []}
     names = course_names()
     day = timezone.localtime(call.started_at)
-    lead = call.lead if call.lead_id else None
+    lead = call.lead if wants_note(an) else None
     hint = f"Lid hozirgi holati: {lead.status} — {lead.get_status_display()}; kurs: {lead.course.name if lead.course_id else 'ko`rsatilmagan'}.\n" if lead else ""
     user = (f"Qo'ng'iroq sanasi: {day:%Y-%m-%d} ({WEEKDAYS[day.weekday()]}), soat {day:%H:%M}. "
             f"Yo'nalish: {'kiruvchi' if call.direction == CallRecord.Direction.INCOMING else 'chiquvchi'}.\n{hint}"
@@ -162,7 +176,7 @@ def pending(now=None, limit=10):
     out = []
     for an in qs:
         c = (an.result or {}).get("claims") or {}
-        if c.get("done") and not (an.call.lead_id and "note" not in c):  # lid qo'ng'irog'ida «note» bo'lmasa (eski tahlil) — bir marta qayta ajratiladi
+        if c.get("done") and ("note" in c or not wants_note(an)):  # savdo lidi qo'ng'irog'ida «note» bo'lmasa (eski tahlil) — bir marta qayta ajratiladi
             continue
         if c and (c.get("attempts", 0) >= MAX_ATTEMPTS or (c.get("at") and now - datetime.datetime.fromisoformat(c["at"]) < RETRY_AFTER)):
             continue
@@ -185,7 +199,7 @@ def run(limit=10, now=None):
 def _mark_empty(an):
     """Juda qisqa transkript: va'da yo'q, Gemini'ga murojaat qilinmaydi."""
     claims = {"v": VERSION, "at": timezone.now().isoformat(), "attempts": 0, "items": [], "done": True}
-    if an.call.lead_id:
+    if wants_note(an):
         claims["note"] = {"talked": False}
     an.result = {**(an.result or {}), "claims": claims}
     an.save(update_fields=["result", "updated_at"])
