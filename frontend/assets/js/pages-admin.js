@@ -630,6 +630,62 @@
   // «Bugungi ish» ko'rinishi (hozircha Administrator+Hisobchi): topshiriqlar, qayta bog'lanish lidlari, kelmaganlar
   const isWorkRole = () => A.me().role === 'ADMINISTRATOR_HISOBCHI'; // faqat «Bugungi ish» (statistika kartalarisiz)
   const showsWork = () => isWorkRole() || A.me().role === 'BOSH_MENEJER'; // Bosh menejerda statistika kartalari ham qoladi
+  // Suhbatdan keyingi AI taklifi: administrator maydonlarni tahrirlab «Saqlash»ni bosadi — o'zi hech narsa yozilmaydi
+  function sgItemHTML(x) {
+    const LSt = A.LEAD_STATUSES;
+    const l = x.lead || {};
+    const hm = (iso) => new Date(iso).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit', hour12: false });
+    const dm = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+    const opts = [['', `Holat o'zgarmasin (${l.status}. ${LSt[l.status] || ''})`], ...Object.entries(LSt).filter(([k]) => k !== l.status).map(([k, t]) => [k, `${k}. ${t}`])];
+    const btn = (act, label, cls = '') => `<button type="button" class="btn sm ${cls}" data-act="${act}" data-id="${x.id}">${label}</button>`;
+    return `<li class="ai-sg" data-sg="${x.id}">
+      <a href="#/leads"><b>${esc(l.name || '—')}</b></a><span class="muted small">${esc(l.course || '')} · ${x.phone ? `<a href="tel:+998${esc(x.phone)}">${esc(x.phone)}</a>` : ''} · ${esc(x.direction)} ${dm(x.started_at)} ${hm(x.started_at)}, ${Math.floor(x.duration / 60)}:${String(x.duration % 60).padStart(2, '0')}</span>
+      <textarea class="f-input" rows="3" data-f="comment" placeholder="Suhbat haqida izoh">${esc(x.comment)}</textarea>
+      <div class="ai-sg-row"><select class="f-input" data-f="status">${opts.map(([k, t]) => `<option value="${k}" ${k === (x.status || '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+        <input class="f-input" type="datetime-local" data-f="callback_at" value="${x.callback_at ? x.callback_at.slice(0, 16) : ''}" title="Qayta bog'lanish sana va vaqti"></div>
+      ${x.note ? `<span class="muted small">🤖 ${esc(x.note)}</span>` : ''}
+      <div class="work-act">${btn('sg-save', '✅ Saqlash', 'primary')}${x.has_audio && A.can('call_audio') ? `<button type="button" class="btn sm ghost" data-act="call-play" data-id="${x.call}">▶ Yozuv</button>` : ''}${btn('sg-dismiss', '❌ Rad etish', 'ghost')}</div></li>`;
+  }
+  const sgBadge = (n) => `🤖 Suhbatdan keyin — tasdiqlang <span class="badge orange" data-sg-count>${n}</span>`;
+  function sgCardHTML(list) {
+    return list.length ? `<section class="card work-card ai-sg-card" data-sg-card><div class="work-h"><h3>${sgBadge(list.length)}</h3></div>
+      <div class="muted small">AI suhbat yozuvini tingladi. Tekshiring, kerak bo'lsa tahrirlang va «Saqlash»ni bosing.</div><ul class="work-list">${list.map(sgItemHTML).join('')}</ul></section>` : '';
+  }
+  // Sahifani yangilamasdan: yangi takliflar qo'shiladi, boshqa joyda hal qilinganlari olinadi; xodim tahrirlayotgan kartochkalarga tegilmaydi
+  function sgSync(list) {
+    const grid = document.querySelector('.work-grid');
+    if (!grid) return;
+    let card = grid.querySelector('[data-sg-card]');
+    if (!list.length && !card) return;
+    if (!card) {
+      grid.insertAdjacentHTML('afterbegin', sgCardHTML(list));
+      return;
+    }
+    const ul = card.querySelector('ul');
+    const have = new Set([...ul.querySelectorAll('[data-sg]')].map((li) => li.dataset.sg));
+    const want = new Set(list.map((x) => String(x.id)));
+    ul.querySelectorAll('[data-sg]').forEach((li) => { if (!want.has(li.dataset.sg) && !li.contains(document.activeElement)) li.remove(); });
+    list.filter((x) => !have.has(String(x.id))).reverse().forEach((x) => ul.insertAdjacentHTML('afterbegin', sgItemHTML(x)));
+    const n = ul.querySelectorAll('[data-sg]').length;
+    if (!n) card.remove();
+    else card.querySelector('h3').innerHTML = sgBadge(n);
+  }
+  let sgTimer = null;
+  function sgWatch() {
+    clearInterval(sgTimer);
+    sgTimer = null;
+    if (!(showsWork() && A.can('leads', 'a'))) return;
+    sgTimer = setInterval(async () => {
+      if (!location.hash.startsWith('#/dashboard') && location.hash !== '' && location.hash !== '#/') { clearInterval(sgTimer); sgTimer = null; return; }
+      if (document.hidden) return;
+      try {
+        const list = await A.http.get('/call-suggestions/');
+        dash.sugg = list;
+        sgSync(list);
+      } catch (e) { /* keyingi urinishda */ }
+    }, 30000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && sgTimer) A.http.get('/call-suggestions/').then((l) => { dash.sugg = l; sgSync(l); }, () => {}); }, { once: true });
+  }
   function workHTML(w, ib, sg) {
     const tel = (p) => (p ? `<a href="tel:+998${esc(p)}">${esc(p)}</a>` : '');
     const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
@@ -661,21 +717,7 @@
         ${late && o.notes.length ? `<span class="muted small">💬 ${esc(o.notes[o.notes.length - 1].comment.slice(0, 100))}</span>` : ''}
         ${canL ? `<div class="work-act">${btn('ib-talk', o.id, '💬 Gaplashdim')}${btn('ib-link', o.id, o.known && o.known.lead ? "🔗 Lidga bog'lash" : "＋ Lidga qo'shish", 'ghost')}</div>` : ''}</li>`;
     }) : [];
-    // Suhbatdan keyingi AI taklifi: administrator maydonlarni tahrirlab «Saqlash»ni bosadi — o'zi hech narsa yozilmaydi
-    const LSt = A.LEAD_STATUSES;
-    const sgRows = (sg || []).map((x) => {
-      const l = x.lead || {};
-      const opts = [['', `Holat o'zgarmasin (${l.status}. ${LSt[l.status] || ''})`], ...Object.entries(LSt).filter(([k]) => k !== l.status).map(([k, t]) => [k, `${k}. ${t}`])];
-      return `<li class="ai-sg" data-sg="${x.id}">
-        <a href="#/leads"><b>${esc(l.name || '—')}</b></a><span class="muted small">${esc(l.course || '')} · ${tel(x.phone)} · ${esc(x.direction)} ${dm(x.started_at)} ${hm(x.started_at)}, ${Math.floor(x.duration / 60)}:${String(x.duration % 60).padStart(2, '0')}</span>
-        <textarea class="f-input" rows="3" data-f="comment" placeholder="Suhbat haqida izoh">${esc(x.comment)}</textarea>
-        <div class="ai-sg-row"><select class="f-input" data-f="status">${opts.map(([k, t]) => `<option value="${k}" ${k === (x.status || '') ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-          <input class="f-input" type="datetime-local" data-f="callback_at" value="${x.callback_at ? x.callback_at.slice(0, 16) : ''}" title="Qayta bog'lanish sana va vaqti"></div>
-        ${x.note ? `<span class="muted small">🤖 ${esc(x.note)}</span>` : ''}
-        <div class="work-act">${btn('sg-save', x.id, '✅ Saqlash', 'primary')}${x.has_audio && A.can('call_audio') ? `<button type="button" class="btn sm ghost" data-act="call-play" data-id="${x.call}">▶ Yozuv</button>` : ''}${btn('sg-dismiss', x.id, '❌ Rad etish', 'ghost')}</div></li>`;
-    });
-    const sgCard = sgRows.length ? `<section class="card work-card ai-sg-card"><div class="work-h"><h3>🤖 Suhbatdan keyin — tasdiqlang <span class="badge orange">${sgRows.length}</span></h3></div>
-      <div class="muted small">AI suhbat yozuvini tingladi. Tekshiring, kerak bo'lsa tahrirlang va «Saqlash»ni bosing.</div><ul class="work-list">${sgRows.join('')}</ul></section>` : '';
+    const sgCard = sgCardHTML(sg || []);
     const ibCard = ib ? card('📷 Instagram/sayt lidlari', '#/inbox', { total: ib.summary.new + ib.summary.due }, ibRows, "Yangi lid yo'q ✨") : '';
     return `<div class="work-grid">
       ${sgCard}
@@ -719,6 +761,18 @@
   // Suhbatdan keyingi AI taklifi: maydonlar kartochkada tahrirlanadi, saqlanganda server save_call_note qoidalarini qo'llaydi
   const sgBox = (el) => el.closest('[data-sg]');
   const sgVal = (box, f) => box.querySelector(`[data-f="${f}"]`).value;
+  // Hal qilingan kartochka o'chadi; boshqa kartochkalardagi tahrirlar saqlanib qoladi. Lid o'zgargan bo'lsa va boshqa taklif qolmagan bo'lsa — sahifa yangilanadi
+  const sgGone = (el, msg, changedLead) => {
+    const box = sgBox(el);
+    const ul = box.parentElement;
+    box.remove();
+    A.toast(msg);
+    const n = ul.querySelectorAll('[data-sg]').length;
+    if (!n && changedLead) { A.refresh(); return; }
+    const card = ul.closest('[data-sg-card]');
+    if (!n) card.remove();
+    else card.querySelector('h3').innerHTML = sgBadge(n);
+  };
   A.act['sg-save'] = async (el) => {
     const box = sgBox(el);
     const comment = sgVal(box, 'comment').trim();
@@ -728,14 +782,14 @@
     el.disabled = true;
     try {
       await A.http.post(`/call-suggestions/${el.dataset.id}/apply/`, body);
-      workDone('Lidga yozildi');
+      sgGone(el, 'Lidga yozildi', true);
     } catch (e) {
       el.disabled = false;
       const m = e.data && e.data.callback_at ? e.data.callback_at[0] : e.message;
       A.toast(m || 'Xatolik', 'warn');
     }
   };
-  A.act['sg-dismiss'] = (el) => A.http.post(`/call-suggestions/${el.dataset.id}/dismiss/`).then(() => workDone('Rad etildi'), (e) => A.toast(e.message || 'Xatolik', 'warn'));
+  A.act['sg-dismiss'] = (el) => A.http.post(`/call-suggestions/${el.dataset.id}/dismiss/`).then(() => sgGone(el, 'Rad etildi', false), (e) => A.toast(e.message || 'Xatolik', 'warn'));
   A.page('dashboard', {
     title: 'Bosh sahifa',
     section: 'dashboard',
@@ -757,6 +811,9 @@
         showsWork() && A.can('leads', 'a') ? A.http.get('/call-suggestions/').catch(() => []) : [],
       ]);
       dash = { debt, counts: contracts ? contracts.counts : null, summary, pays, sched, work, inbox, sugg };
+    },
+    mount() {
+      sgWatch();
     },
     render() {
       const me = A.me();

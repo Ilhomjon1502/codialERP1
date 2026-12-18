@@ -77,7 +77,7 @@ def tick(now=None):
 @transaction.atomic
 def apply(user, sug, comment, status=None, callback_at=None):
     """«Saqlash»: administrator tahrirlagan qiymatlar lidga yoziladi (izoh majburiy; holat va vaqt — save_call_note qoidalari bilan)."""
-    sug = CallSuggestion.objects.select_for_update().select_related("lead").get(pk=sug.pk)
+    sug = CallSuggestion.objects.select_for_update(of=("self",)).select_related("lead").get(pk=sug.pk)  # of=self: lead — NULL bo'lishi mumkin (PostgreSQL tashqi birlashmani qulflay olmaydi)
     if sug.state != S.PENDING:
         raise ValidationError({"detail": f"Bu taklif allaqachon hal qilingan ({sug.state})"})
     lead = sug.lead
