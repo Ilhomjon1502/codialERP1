@@ -65,10 +65,13 @@ window.App = window.App || {};
   A.WD_FULL = ['', 'Dushanba', 'Seshanba', 'Chorshanba', 'Payshanba', 'Juma', 'Shanba', 'Yakshanba'];
   A.ymLabel = (ym) => `${A.MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
   A.fdate = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '—');
+  /* Server vaqti Asia/Tashkent; brauzer boshqa mintaqada bo'lsa ham xodim kiritgan vaqt o'zgarmasin */
+  const TZ_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  A.tzParts = (ts) => Object.fromEntries(TZ_FMT.formatToParts(new Date(ts)).map((p) => [p.type, p.value]));
   A.fdt = (ts) => {
     if (!ts) return '—';
-    const d = new Date(ts);
-    return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const p = A.tzParts(ts);
+    return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}`;
   };
   A.lessonDaysInMonth = (ym, weekdays) => {
     const out = [];

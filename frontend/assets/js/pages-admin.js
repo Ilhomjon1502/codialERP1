@@ -634,8 +634,8 @@
   function sgItemHTML(x) {
     const LSt = A.LEAD_STATUSES;
     const l = x.lead || {};
-    const hm = (iso) => new Date(iso).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit', hour12: false });
-    const dm = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+    const hm = (iso) => (iso ? (({ hour, minute }) => `${hour}:${minute}`)(A.tzParts(iso)) : '');
+    const dm = (iso) => { const p = A.tzParts(iso); return `${p.day}.${p.month}`; };
     const opts = [['', `Holat o'zgarmasin (${l.status}. ${LSt[l.status] || ''})`], ...Object.entries(LSt).filter(([k]) => k !== l.status).map(([k, t]) => [k, `${k}. ${t}`])];
     const btn = (act, label, cls = '') => `<button type="button" class="btn sm ${cls}" data-act="${act}" data-id="${x.id}">${label}</button>`;
     return `<li class="ai-sg" data-sg="${x.id}">
@@ -688,8 +688,8 @@
   }
   function workHTML(w, ib, sg) {
     const tel = (p) => (p ? `<a href="tel:+998${esc(p)}">${esc(p)}</a>` : '');
-    const hm = (iso) => (iso ? new Date(iso).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit', hour12: false }) : '');
-    const dm = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+    const hm = (iso) => (iso ? (({ hour, minute }) => `${hour}:${minute}`)(A.tzParts(iso)) : '');
+    const dm = (iso) => { const p = A.tzParts(iso); return `${p.day}.${p.month}`; };
     const card = (title, link, sec, rows, empty) => `<section class="card work-card"><div class="work-h"><h3>${title} ${sec.total ? `<span class="badge orange">${sec.total}</span>` : ''}</h3><a href="${link}">Hammasi →</a></div>
       ${rows.length ? `<ul class="work-list">${rows.join('')}</ul>${sec.total > rows.length ? `<div class="muted small">… yana ${sec.total - rows.length} ta</div>` : ''}` : `<div class="muted">${empty}</div>`}</section>`;
     const btn = (act, id, label, cls = '') => `<button type="button" class="btn sm ${cls}" data-act="${act}" data-id="${id}">${label}</button>`;
