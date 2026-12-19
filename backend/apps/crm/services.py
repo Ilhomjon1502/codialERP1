@@ -155,6 +155,13 @@ def create_student(user, branch, *, first_name, last_name, phone1, phone2, gende
     return st
 
 
+def parent_fits(parent, student, phone1, phone2, last_name):
+    """Mavjud vasiyni tanlash mumkin: telefoni talabaning raqamlaridan biri, familiyasi bir xil yoki shu vasiyning boshqa farzandi bilan aka-uka (telefon umumiy)."""
+    if parent.phone in (phone1, phone2) or clean(parent.last_name).lower() == clean(last_name).lower():
+        return True
+    return Student.objects.filter(parent=parent, is_deleted=False).filter(Q(phone1__in=[phone1, phone2]) | Q(phone2__in=[phone1, phone2])).exclude(pk=student.pk).exists()
+
+
 @transaction.atomic
 def update_student(user, student, data, new_parent=None):
     """«Talaba ma'lumotlarini to'ldirish»: tug'ilgan sana majburiy (sharif — ixtiyoriy), vasiy tanlanadi yoki yangisi (kim bo'lishi bilan) qo'shiladi."""
@@ -186,6 +193,9 @@ def update_student(user, student, data, new_parent=None):
         audit.log_create(user, parent)
     if parent and parent.branch_id != student.branch_id:
         raise ValidationError({"parent": "Vasiy boshqa filialdan"})
+    if parent and not new_parent and parent.pk != student.parent_id and not parent_fits(parent, student, phone1, phone2, last_name):
+        # SMS va bot xabarlari vasiy raqamiga ketadi — begona vasiyga bog'lab qo'yilsa, boshqa oilaga xabar boradi
+        raise ValidationError({"parent": "Bu vasiy talabaga mos emas (telefon yoki familiya boshqa). Yangi vasiy qo'shing"})
     student.first_name, student.last_name, student.father_name = first_name, last_name, father_name
     student.phone1, student.phone2 = phone1, phone2
     student.gender = data.get("gender", student.gender) or ""

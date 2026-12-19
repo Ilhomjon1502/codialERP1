@@ -260,3 +260,14 @@ def test_merge_moves_client_bot_records(make_user, refs, branch):
     services.merge_students(bm, keep, drop)
     assert not Student.objects.filter(pk=drop.pk).exists()
     assert sorted(BotInvite.objects.filter(student=keep).values_list("phone", flat=True)) == ["911112233", "937770011"]
+
+
+def test_student_cannot_take_unrelated_parent(api, make_user, refs):
+    c = api(make_user("ADMINISTRATOR"))
+    sid = c.post("/api/v1/leads/", new_lead(refs), format="json").json()["student"]
+    other = Parent.objects.create(branch_id=Student.objects.get(pk=sid).branch_id, first_name="Begona", last_name="Boshqayev", phone="900000001", relation="Ota")
+    r = c.patch(f"/api/v1/students/{sid}/", {"birth_date": "2010-05-01", "parent": str(other.pk)}, format="json")
+    assert r.status_code == 400 and "parent" in r.json()
+    same_surname = Parent.objects.create(branch_id=other.branch_id, first_name="Anvar", last_name="Yangiboyev", phone="911112244", relation="Ota")
+    ok = c.patch(f"/api/v1/students/{sid}/", {"birth_date": "2010-05-01", "parent": str(same_surname.pk)}, format="json")
+    assert ok.status_code == 200, ok.content
