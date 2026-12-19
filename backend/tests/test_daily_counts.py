@@ -29,6 +29,11 @@ def test_contract_plus_and_minus(fin):  # noqa: F811
     text = build(TODAY)
     assert "(bugun +1 yangi, −1 to'xtatildi)" in text
     assert stopped_contracts(TODAY - datetime.timedelta(days=1)) == 0
+    # ro'yxat: kim qo'shildi / kim to'xtatdi
+    assert "➕ <b>Qo'shildi (1):</b>" in text and "➖ <b>To'xtatildi (1):</b>" in text
+    assert f"{c.student.full_name} — {c.course.name}" in text
+    assert "Kursni tamomladi" not in text or f"· Kursni tamomladi · {fin['boss'].full_name}" in text
+    assert f"· {fin['boss'].full_name}" in text.split("➖")[1]
 
 
 def test_planned_contract_starting_today_counts_as_new(fin):  # noqa: F811

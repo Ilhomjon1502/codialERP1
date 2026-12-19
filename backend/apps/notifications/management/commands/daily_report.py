@@ -63,6 +63,38 @@ def stopped_contracts(day):
     return sum(1 for ch in day_updates(day, "Shartnoma").values() if any(f == "end_date" and not old and new for f, old, new in ch))
 
 
+def stopped_list(day):
+    """Bugun to'xtatilgan shartnomalar: [(shartnoma, to'xtatgan xodim ismi)] — tugash sanasi bugun kiritilganlar, vaqt tartibida."""
+    ids = [oid for oid, ch in day_updates(day, "Shartnoma").items() if any(f == "end_date" and not old and new for f, old, new in ch)]
+    if not ids:
+        return []
+    contracts = {str(c.pk): c for c in Contract.all_objects.filter(pk__in=ids).select_related("student", "course")}
+    who = {}
+    for oid, name in (AuditLog.objects.filter(at__date=day, model="Shartnoma", action=AuditLog.Action.UPDATE, object_id__in=ids)
+                      .order_by("at").values_list("object_id", "user__full_name")):
+        who[str(oid)] = name  # oxirgi o'zgartirgan
+    return [(contracts[str(i)], who.get(str(i))) for i in ids if str(i) in contracts]
+
+
+def contract_changes(added, stopped):
+    """«➕ Qo'shildi» va «➖ To'xtatildi» bloklari: talaba — kurs · kim kiritdi / sababi · kim to'xtatdi. Har biri TOP+5 tagacha."""
+    cap = TOP + 5
+    L = []
+    if added:
+        L.append(f"\n➕ <b>Qo'shildi ({len(added)}):</b>")
+        L += [f"  • {e(c.student.full_name)} — {e(c.course.name)} · {e(c.created_by.full_name if c.created_by_id else 'Tizim')}" for c in added[:cap]]
+        if len(added) > cap:
+            L.append(f"  <i>… yana {len(added) - cap} ta</i>")
+    if stopped:
+        L.append(f"➖ <b>To'xtatildi ({len(stopped)}):</b>" if added else f"\n➖ <b>To'xtatildi ({len(stopped)}):</b>")
+        for c, who in stopped[:cap]:
+            reason = c.stop_reason or "sababi yo'q"
+            L.append(f"  • {e(c.student.full_name)} — {e(c.course.name)} · {e(reason)} · {e(who or 'Tizim')}")
+        if len(stopped) > cap:
+            L.append(f"  <i>… yana {len(stopped) - cap} ta</i>")
+    return L
+
+
 def lead_moves(day):
     """Bugun holati o'zgargan lidlar: {yangi holat: soni} (kun ichidagi birinchi eski va oxirgi yangi holat bo'yicha)."""
     moved = Counter()
@@ -140,10 +172,12 @@ def build(day, short=False):
 
     # Faol shartnomalar — kurslar bo'yicha
     active = Contract.objects.filter(status_q(FAOL, day))
-    new = Contract.objects.filter(Q(created_at__date=day) | Q(start_date=day)).count()  # bugun qo'shilgan yoki bugun boshlangan
-    stopped = stopped_contracts(day)
-    L.append(f"\n📝 <b>Faol shartnomalar: {num(active.count())}</b> (bugun +{new} yangi, −{stopped} to'xtatildi)")
+    added = list(Contract.objects.filter(Q(created_at__date=day) | Q(start_date=day)).select_related("student", "course", "created_by")
+                 .order_by("created_at"))  # bugun qo'shilgan yoki bugun boshlangan
+    stopped = stopped_list(day)
+    L.append(f"\n📝 <b>Faol shartnomalar: {num(active.count())}</b> (bugun +{len(added)} yangi, −{len(stopped)} to'xtatildi)")
     L += ranked(active.values("course__name").annotate(n=Count("id")).order_by("-n", "course__name"), lambda r: r["course__name"])
+    L += contract_changes(added, stopped)
 
     # Lidlar — statuslar va kurslar bo'yicha
     leads = Lead.objects.all()
