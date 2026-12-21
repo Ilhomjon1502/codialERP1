@@ -203,6 +203,11 @@ IG_CALLS_AUDIO = env("IG_CALLS_AUDIO", "1") != "0"  # Instagram/Facebook lidlari
 AI_CALL_NOTES = env("AI_CALL_NOTES", "1") != "0"  # suhbat tahlilidan lid izohi/vaqti taklifi (apps/calls/ai_notes.py; Gemini'ni o'zi chaqirmaydi, CALL_COACH kerak; 0 — o'chiq)
 IG_REPORT_CHAT_ID = int(env("IG_REPORT_CHAT_ID", "-1004452073346") or 0)  # Instagram/Facebook lidlari kunlik hisoboti (19:00, qisqa matn) shu guruhga ham boradi (0 — o'chiq)
 IG_LEADS_SHEET_URL = env("IG_LEADS_SHEET_URL", "")  # Instagram target lidlari jadvali (havola — maxfiy, faqat deploy/.env da)
+# Meta (Instagram/Facebook) API: token faqat deploy/set-meta.sh orqali deploy/.env ga yoziladi
+META_ACCESS_TOKEN = env("META_ACCESS_TOKEN", "")
+META_APP_ID = env("META_APP_ID", "")  # ixtiyoriy: token muddati va ruxsatlarini tekshirish uchun (debug_token)
+META_APP_SECRET = env("META_APP_SECRET", "")
+META_GRAPH_VERSION = env("META_GRAPH_VERSION", "v23.0")
 SITE_SYNC_URL = env("SITE_SYNC_URL", "")  # sayt manzili (https://www.codialinfo.uz/api/erp/lead-status): sayt arizasi holati shu yerga yuboriladi
 SITE_SYNC_KEY = env("SITE_SYNC_KEY", "")  # HMAC imzo kaliti (saytdagi ERP_SYNC_KEY bilan bir xil), deploy/.env
 INBOX_SITE_KEY = env("INBOX_SITE_KEY", "")  # saytdagi forma serveri shu kalit bilan lidni ERP navbatiga yuboradi (deploy/.env)
