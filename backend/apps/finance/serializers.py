@@ -8,7 +8,7 @@ from apps.education.models import Contract
 from apps.references.models import DiscountType, ExpenseCategory
 
 from . import services
-from .models import MONEY_TYPES, Account, CashMovement, Creditor, CreditorComment, CreditorTransaction, Exchange, Expense, Payment, Transfer
+from .models import MONEY_TYPES, Account, CashMovement, Creditor, CreditorComment, CreditorTransaction, Exchange, Expense, Payment, PaymentDeleteRequest, Transfer
 
 Money = dict(max_digits=14, decimal_places=0)
 USERS = User.objects.all()
@@ -34,11 +34,12 @@ class PaymentSerializer(serializers.ModelSerializer):
     locked = serializers.BooleanField(read_only=True)
     can_approve_disc = serializers.SerializerMethodField()
     can_approve_nc = serializers.SerializerMethodField()
+    delete_pending = serializers.BooleanField(read_only=True, default=False)
 
     class Meta:
         model = Payment
         fields = ["id", "branch", "contract", "contract_name", "group", "number", "date", "amount", "cash_type", "cashbox", "accountant", "discount_type",
-                  "discount", "disc_status", "disc_by", "disc_at", "nc_status", "nc_by", "nc_at", "comment", "locked", "can_approve_disc", "can_approve_nc",
+                  "discount", "disc_status", "disc_by", "disc_at", "nc_status", "nc_by", "nc_at", "comment", "locked", "can_approve_disc", "can_approve_nc", "delete_pending",
                   "created_by", "created_at"]
         read_only_fields = ["branch", "group", "number", "created_by", "created_at"]
 
@@ -47,6 +48,21 @@ class PaymentSerializer(serializers.ModelSerializer):
 
     def get_can_approve_nc(self, p):
         return p.noncash_status == "Tasdiqlashga" and services.can_approve_noncash(self.context["request"].user, p)
+
+
+class PaymentDeleteRequestSerializer(serializers.ModelSerializer):
+    contract = serializers.UUIDField(source="payment.contract_id", read_only=True)
+    contract_name = serializers.CharField(source="payment.contract.name", read_only=True)
+    date = serializers.DateField(source="payment.date", read_only=True)
+    number = serializers.IntegerField(source="payment.number", read_only=True)
+    amount = serializers.DecimalField(source="payment.amount", read_only=True, **Money)
+    discount = serializers.DecimalField(source="payment.discount", read_only=True, **Money)
+    cash_type = serializers.CharField(source="payment.cash_type", read_only=True)
+
+    class Meta:
+        model = PaymentDeleteRequest
+        fields = ["id", "payment", "contract", "contract_name", "date", "number", "amount", "discount", "cash_type", "reason", "status", "reject_reason",
+                  "created_by", "created_at"]
 
 
 class TransferSerializer(serializers.ModelSerializer):

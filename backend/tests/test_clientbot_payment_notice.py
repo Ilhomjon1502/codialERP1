@@ -73,7 +73,7 @@ def test_discount_only_edit_and_delete_do_not_notify_and_failure_is_harmless(ref
     c = api(ref["cashier"])
     assert c.patch(f"/api/v1/payments/{p.pk}/", {"amount": 250_000}, format="json").status_code == 200  # tahrir — qayta xabar yo'q
     assert kinds().count() == 2
-    assert c.delete(f"/api/v1/payments/{p.pk}/").status_code in (200, 204)
+    assert api(ref["boss"]).delete(f"/api/v1/payments/{p.pk}/").status_code == 204
     assert kinds().count() == 2
     monkeypatch.setattr(payment_notice, "text_for", lambda p: 1 / 0)  # xabar tayyorlashda xato — to'lov baribir saqlanadi
     ref["pay"](100_000)

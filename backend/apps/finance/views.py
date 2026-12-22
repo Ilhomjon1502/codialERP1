@@ -1,4 +1,4 @@
-from django.db.models import Count, DecimalField, F, Q, Sum, Value
+from django.db.models import Count, DecimalField, Exists, F, OuterRef, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from rest_framework import status
@@ -18,18 +18,20 @@ from apps.education.services import teacher_scope, with_balance
 from apps.references.models import LessonFrequency
 
 from . import receipt, services
-from .models import CashType, Confirm, Creditor, CreditorComment, CreditorTransaction, Exchange, Expense, Payment, Transfer
+from .models import CashType, Confirm, Creditor, CreditorComment, CreditorTransaction, Exchange, Expense, Payment, PaymentDeleteRequest, Transfer
 from .serializers import (
     CreditorCommentSerializer,
     CreditorSerializer,
     CreditorTxSerializer,
     ExchangeSerializer,
     ExpenseSerializer,
+    PaymentDeleteRequestSerializer,
     PaymentSerializer,
     TransferSerializer,
 )
 
-PAYMENT_QS = Payment.objects.select_related("contract__student", "contract__group__course", "discount_type", "branch", "created_by")
+PAYMENT_QS = Payment.objects.select_related("contract__student", "contract__group__course", "discount_type", "branch", "created_by").annotate(
+    delete_pending=Exists(PaymentDeleteRequest.objects.filter(payment=OuterRef("pk"), status=PaymentDeleteRequest.State.PENDING, is_deleted=False)))
 
 
 def _sum(qs, field="amount"):
@@ -44,7 +46,7 @@ class PaymentViewSet(AuditedModelViewSet):
     serializer_class = PaymentSerializer
     branch_field = "branch"
     pagination_class = Pagination
-    action_ops = {"approve_discount": "p", "approve_noncash": "p", "receipt": "v", "summary": "v"}
+    action_ops = {"approve_discount": "p", "approve_noncash": "p", "receipt": "v", "summary": "v", "request_delete": "d"}
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -111,6 +113,11 @@ class PaymentViewSet(AuditedModelViewSet):
     def approve_noncash(self, request, pk=None):
         return Response(self.get_serializer(services.approve_noncash(request.user, self.get_object())).data)
 
+    @action(detail=True, methods=["post"])
+    def request_delete(self, request, pk=None):
+        services.request_payment_delete(request.user, self.get_object(), request.data.get("reason"))
+        return Response(status=status.HTTP_201_CREATED)
+
     @action(detail=True)
     def receipt(self, request, pk=None):
         """PDF chek. Tasdiqlanmagan to'lov chekini faqat Admin, Bosh menejer va Filial menejeri ko'radi (prototipdagidek)."""
@@ -131,6 +138,34 @@ class PaymentViewSet(AuditedModelViewSet):
         start, end = services.month_bounds(f"{d:%Y-%m}")
         return Response({"cash": _sum(todays.filter(cash_type=CashType.CASH)), "noncash": _sum(todays.exclude(cash_type=CashType.CASH)),
                          "count": todays.count(), "month": _sum(qs.filter(date__gte=start, date__lt=end))})
+
+
+class PaymentDeleteViewSet(AuditedModelViewSet):
+    """To'lovni o'chirish so'rovlari (Tasdiqlashlar). Ko'rib chiqadi — Admin va Bosh menejer (tekshiruv servisda)."""
+
+    section = "payments"
+    queryset = PaymentDeleteRequest.objects.select_related("payment__contract__student", "created_by").order_by("-created_at")
+    serializer_class = PaymentDeleteRequestSerializer
+    branch_field = "payment__branch"
+    action_ops = {"approve": "v", "reject": "v"}
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.request.query_params.get("status"):
+            qs = qs.filter(status=self.request.query_params["status"])
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        raise PermissionDenied("So'rov to'lov qatoridan yuboriladi")
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        return Response(self.get_serializer(services.approve_payment_delete(request.user, self.get_object())).data)
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        return Response(self.get_serializer(services.reject_payment_delete(request.user, self.get_object(), request.data.get("reason"))).data)
 
 
 def scoped_transfers(user):
@@ -305,4 +340,5 @@ def approvals(request):
     u = request.user
     makeups = scope_branch(MakeupRequest.objects.all(), u, "attendance__branch")
     return Response(services.pending_counts(u, scope_branch(Payment.objects.all(), u), scoped_transfers(u), makeups,
-                                            scope_branch(LessonFrequency.objects.all(), u)))
+                                            scope_branch(LessonFrequency.objects.all(), u),
+                                            scope_branch(PaymentDeleteRequest.objects.filter(is_deleted=False), u, "payment__branch")))

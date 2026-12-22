@@ -81,12 +81,19 @@
       })
       .join('');
   }
+  // Admin va Bosh menejer to'lovni o'zi o'chiradi; qolganlar o'chirish so'rovini yuboradi (muddatdan qat'i nazar)
+  const isTop = () => A.isTop();
+  function payDelete(p) {
+    if (!A.can('payments', 'd')) return '';
+    if (p.delete_pending) return A.badge("O'chirish so'ralgan", 'orange');
+    if (!isTop()) return `<button class="btn sm ghost" data-act="pay-del-ask" data-id="${p.id}" title="O'chirish so'rovi">🗑</button>`;
+    return `<button class="btn sm ghost" data-act="pay-del" data-id="${p.id}">🗑</button>`;
+  }
   function payActions(p) {
     const ed = A.canEdit('payments', p);
-    const del = A.canEdit('payments', p, 'date', 'd');
     return `<div class="row gap nowrap"><button class="btn sm ghost" data-act="receipt" data-id="${p.id}">Chek</button>
       ${A.can('payments', 'e') ? `<button class="btn sm ghost" data-act="pay-edit" data-id="${p.id}" ${ed.ok ? '' : `disabled title="${esc(ed.why)}"`}>✎</button>` : ''}
-      ${A.can('payments', 'd') ? `<button class="btn sm ghost" data-act="pay-del" data-id="${p.id}" ${del.ok ? '' : `disabled title="${esc(del.why)}"`}>🗑</button>` : ''}</div>`;
+      ${payDelete(p)}</div>`;
   }
   A.payActions = payActions; // shartnoma sahifasidagi «To'lovlar» tabi ham ishlatadi
   const fetchAll = async (path, qs) => {
@@ -176,6 +183,41 @@
     A.refresh();
   };
 
+  A.act['pay-del-ask'] = async (el) => {
+    const p = await A.http.get(`/payments/${el.dataset.id}/`);
+    A.form({
+      title: "To'lovni o'chirish so'rovi",
+      intro: `${esc(p.contract_name)} — <b>${A.money(p.amount)}</b>, ${A.fdate(p.date)}. So'rov Bosh menejerga boradi, tasdiqlasa to'lov o'chadi.`,
+      submit: 'Yuborish',
+      fields: [{ name: 'reason', label: "Nega o'chirish kerak?", type: 'textarea', required: true }],
+      onSubmit: async (x) => {
+        await A.http.post(`/payments/${p.id}/request_delete/`, { reason: x.reason });
+        A.toast("So'rov Bosh menejerga yuborildi");
+        A.refresh();
+      },
+    });
+  };
+  A.act['ok-del'] = async (el) => {
+    if (!(await A.confirm("To'lov o'chirilsinmi? Shartnoma balansi va g'azna qoldig'i qayta hisoblanadi.", "O'chirish", true))) return;
+    await A.http.post(`/payment-deletes/${el.dataset.id}/approve/`);
+    await A.reloadMoney();
+    A.toast("To'lov o'chirildi");
+    A.refresh();
+  };
+  A.act['no-del'] = (el) => {
+    A.form({
+      title: "O'chirishni rad etish",
+      submit: 'Rad etish',
+      fields: [{ name: 'reason', label: 'Sabab', type: 'textarea', required: true }],
+      onSubmit: async (x) => {
+        await A.http.post(`/payment-deletes/${el.dataset.id}/reject/`, { reason: x.reason });
+        await A.reloadPending();
+        A.toast("So'rov rad etildi");
+        A.refresh();
+      },
+    });
+  };
+
   /* ---- PDF chek (serverda yaratiladi, har ochilganda joriy ma'lumot bilan) ---- */
   A.receipt = (id) => window.open(`/api/v1/payments/${id}/receipt/`, '_blank');
   A.act.receipt = async (el) => {
@@ -198,6 +240,7 @@
       apData = {};
       if (tab === 'disc' && A.can('payments')) apData.rows = (await A.http.get('/payments/?disc_status=Tasdiqlashga&page_size=200')).results;
       else if (tab === 'nc' && A.can('payments')) apData.rows = (await A.http.get('/payments/?nc_status=Tasdiqlashga&page_size=200')).results;
+      else if (tab === 'del' && isTop()) apData.rows = await A.http.get('/payment-deletes/?status=Kutilmoqda');
       else if (tab === 'tr' && A.can('transfers')) apData.rows = (await A.http.get('/transfers/?status=Tasdiqlashga&page_size=200')).results;
       else if (tab === 'mk' && A.can('attendance')) apData.rows = await A.http.get('/makeups/?status=Kutilmoqda');
       else apData.rows = tab === 'freq' ? A.rows('lessonFreqs').filter((f) => f.status === 'Taklif' && A.branchIds().includes(f.branch)) : [];
@@ -205,7 +248,7 @@
     render(p, q) {
       const P = A.S.pendingCounts || {};
       const tab = q.tab || 'disc';
-      const items = [['disc', 'Chegirmalar', P.discounts], ['nc', "Naqdsiz to'lovlar", P.noncash], ['tr', "O'tkazmalar", P.transfers], ['mk', 'Qoldirilgan darslar', P.makeups], ['freq', 'Oydagi dars soni', P.freqs]];
+      const items = [['disc', 'Chegirmalar', P.discounts], ['nc', "Naqdsiz to'lovlar", P.noncash], ['tr', "O'tkazmalar", P.transfers], ['mk', 'Qoldirilgan darslar', P.makeups], ['freq', 'Oydagi dars soni', P.freqs], ...(isTop() ? [['del', "To'lov o'chirish", P.deletes]] : [])];
       const rows = apData.rows || [];
       const btn = (act, id, ok, why) => (ok ? `<button class="btn sm primary" data-act="${act}" data-id="${id}">Tasdiqlash</button>` : `<span class="muted small" title="${esc(why)}">${esc(why)}</span>`);
       const allBtn = (act, ok) => (ok.length > 1 ? `<div class="row" style="margin:8px 0"><button class="btn primary" data-act="${act}">✅ Hammasini tasdiqlash (${ok.length})</button></div>` : '');
@@ -238,6 +281,21 @@
           ],
           rows,
           { empty: "Tasdiq kutayotgan naqdsiz to'lov yo'q" },
+        );
+      } else if (tab === 'del') {
+        body = `<p class="muted">Xodim yuborgan so'rovlar. Tasdiqlansa to'lov o'chadi va so'ragan xodimga Telegram xabar boradi.</p>` + A.table(
+          [
+            { h: 'Sana', f: (x) => A.fdate(x.date) },
+            { h: 'Shartnoma', f: (x) => `<a href="#/contracts/${x.contract}">${esc(x.contract_name)}</a>` },
+            { h: 'Summa', f: (x) => `<b>${A.num(x.amount)}</b>`, cls: 'num' },
+            { h: 'Chegirma', f: (x) => (Number(x.discount) ? A.num(x.discount) : ''), cls: 'num' },
+            { h: 'Turi', f: (x) => (x.cash_type ? A.CASH[x.cash_type] : '—') },
+            { h: 'Sabab', f: (x) => `<b>${esc(x.reason)}</b>` },
+            { h: "So'radi", f: (x) => `${esc(A.userName(x.created_by))}<br><small class="muted">${A.fdt(x.created_at)}</small>` },
+            { h: '', f: (x) => `<div class="row gap nowrap"><button class="btn sm primary" data-act="ok-del" data-id="${x.id}">Tasdiqlash</button><button class="btn sm ghost" data-act="no-del" data-id="${x.id}">Rad etish</button></div>` },
+          ],
+          rows,
+          { empty: "O'chirish so'rovi yo'q" },
         );
       } else if (tab === 'tr') {
         body = `<p class="muted">O'tkazmani qabul qiluvchi g'azna mas'uli yoki Admin tasdiqlaydi. Tasdiqlanmaguncha ikkala g'aznada ham hisobga olinmaydi.</p>` + transfersTable(rows);

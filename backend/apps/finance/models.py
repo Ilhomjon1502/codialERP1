@@ -118,6 +118,31 @@ class Payment(BaseModel):
         return f"{self.contract} · {self.amount:,.0f} ({self.date:%d.%m.%Y})".replace(",", " ")
 
 
+class PaymentDeleteRequest(BaseModel):
+    """To'lovni o'chirish so'rovi: Admin va Bosh menejerdan boshqalar to'lovni o'zi o'chirmaydi, Tasdiqlashlarga yuboradi."""
+
+    class State(models.TextChoices):
+        PENDING = "Kutilmoqda", "Kutilmoqda"
+        APPROVED = "Tasdiqlandi", "Tasdiqlandi"
+        REJECTED = "Rad etildi", "Rad etildi"
+
+    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, related_name="delete_requests", verbose_name="To'lov")
+    reason = models.CharField("Sabab", max_length=500)
+    status = models.CharField(max_length=12, choices=State.choices, default=State.PENDING, db_index=True)
+    reviewed_by = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reject_reason = models.CharField("Rad etish sababi", max_length=500, blank=True)
+
+    class Meta:
+        verbose_name = "To'lovni o'chirish so'rovi"
+        verbose_name_plural = "To'lovni o'chirish so'rovlari"
+        ordering = ["-created_at"]
+        constraints = [models.UniqueConstraint(fields=["payment"], condition=ALIVE & Q(status="Kutilmoqda"), name="uniq_pending_payment_delete")]
+
+    def __str__(self):
+        return f"{self.payment} — {self.status}"
+
+
 class Transfer(BaseModel):
     date = models.DateField("Sana")
     sender_account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name="transfers_out", verbose_name="Yuboruvchi g'azna")

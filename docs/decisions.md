@@ -285,3 +285,9 @@
 - **Eski tahlillar:** lid qo'ng'irog'ida `note` yo'q bo'lsa (3 kun ichida), `claims.pending` uni bir marta qayta ajratadi.
 - **Bog'liqlik:** taklif `CALL_COACH=1` ga bog'liq. Tasdiqlanmagan taklif 3 kunda eskiradi.
 
+
+## 2026-12-22 — To'lovni o'chirish so'rovi (buyurtmachi so'rovi)
+
+- Admin va Bosh menejerdan boshqalar to'lovni o'zi o'chirmaydi (bugungi, tasdiqlanmagan to'lov ham): 🗑 tugmasi sabab bilan so'rov yuboradi.
+- Bosh menejer/Admin Tasdiqlashlar → «To'lov o'chirish»da tasdiqlaydi yoki sabab yozib rad etadi; so'ragan xodimga Telegram xabar boradi.
+- Muddat (6.4) so'rovga qo'llanmaydi.

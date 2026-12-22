@@ -29,6 +29,7 @@ from .models import (
     Exchange,
     Expense,
     Payment,
+    PaymentDeleteRequest,
     Transfer,
 )
 
@@ -248,11 +249,61 @@ def _referral_check(p):
 
 @transaction.atomic
 def delete_payment(user, p):
-    if p.locked and not is_top(user):
-        raise PermissionDenied("Tasdiqlangan to'lov va chegirmani faqat Admin va Bosh menejer o'zgartiradi")
+    if not is_top(user):
+        raise PermissionDenied("To'lovni faqat Admin va Bosh menejer o'chiradi. O'chirish so'rovini yuboring")
     check_edit_window(user, "payments", p.date, op="d")
     soft_delete(p, user, check_usage=False)
     sync_movements(S.PAYMENT, p, [])
+    for req in p.delete_requests.filter(status=PaymentDeleteRequest.State.PENDING, is_deleted=False):
+        _close_delete_request(user, req, PaymentDeleteRequest.State.APPROVED)
+
+
+@transaction.atomic
+def request_payment_delete(user, p, reason):
+    require(user, "payments", "d")
+    reason = (reason or "").strip()[:500]
+    if not reason:
+        raise ValidationError({"reason": "Nega o'chirish kerakligini yozing"})
+    Payment.objects.select_for_update().filter(pk=p.pk).first()
+    if p.delete_requests.filter(status=PaymentDeleteRequest.State.PENDING, is_deleted=False).exists():
+        raise ValidationError({"detail": "Bu to'lov bo'yicha so'rov allaqachon yuborilgan"})
+    req = PaymentDeleteRequest.objects.create(payment=p, reason=reason, created_by=user, updated_by=user)
+    audit.log_create(user, req)
+    notif.payment_delete_requested(req)
+    return req
+
+
+@transaction.atomic
+def reject_payment_delete(user, req, reason):
+    _check_pending_delete(user, req)
+    reason = (reason or "").strip()[:500]
+    if not reason:
+        raise ValidationError({"reason": "Rad etish sababini yozing"})
+    _close_delete_request(user, req, PaymentDeleteRequest.State.REJECTED, reason)
+    return req
+
+
+@transaction.atomic
+def approve_payment_delete(user, req):
+    _check_pending_delete(user, req)
+    delete_payment(user, req.payment)  # kutayotgan so'rovni ham shu yopadi va xabar yuboradi
+    req.refresh_from_db()
+    return req
+
+
+def _check_pending_delete(user, req):
+    if not is_top(user):
+        raise PermissionDenied("So'rovni faqat Admin va Bosh menejer ko'rib chiqadi")
+    if req.status != PaymentDeleteRequest.State.PENDING:
+        raise ValidationError({"detail": "So'rov allaqachon ko'rib chiqilgan"})
+
+
+def _close_delete_request(user, req, state, reject_reason=""):
+    before = audit.snapshot(req)
+    req.status, req.reject_reason, req.reviewed_by, req.reviewed_at, req.updated_by = state, reject_reason, user, timezone.now(), user
+    req.save()
+    audit.log_update(user, req, before)
+    notif.payment_delete_reviewed(req, user)
 
 
 def _age_days(obj):
@@ -514,12 +565,13 @@ def check_creditor_update(user, creditor, d):
 
 # ------------------------------------------------------------------ tasdiqlar soni (qo'ng'iroqcha)
 
-def pending_counts(user, payments_qs, transfers_qs, makeups_qs, freqs_qs):
+def pending_counts(user, payments_qs, transfers_qs, makeups_qs, freqs_qs, deletes_qs):
     """Faqat foydalanuvchi tasdiqlay oladiganlari."""
     pays = list(payments_qs.filter(Q(discount_status=Confirm.PENDING) | Q(noncash_status=Confirm.PENDING)))
     out = {
         "discounts": sum(1 for p in pays if p.discount_status == Confirm.PENDING and can_approve_discount(user, p)),
         "noncash": sum(1 for p in pays if p.noncash_status == Confirm.PENDING and can_approve_noncash(user, p)),
+        "deletes": deletes_qs.filter(status=PaymentDeleteRequest.State.PENDING).count() if is_top(user) else 0,
         "transfers": sum(1 for t in transfers_qs.filter(status=Confirm.PENDING).select_related("receiver_account") if can_confirm_transfer(user, t)),
         "makeups": makeups_qs.filter(status="Kutilmoqda").count() if can(user, "attendance", "p") else 0,
         "freqs": freqs_qs.filter(status="Taklif").count() if role_code(user) in (RoleCode.ADMIN, RoleCode.BOSH_MENEJER, RoleCode.FILIAL_MENEJERI) else 0,

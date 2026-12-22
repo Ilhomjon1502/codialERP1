@@ -222,6 +222,27 @@ def payment_pending(p):
                branch=p.branch, markup=_buttons(*buttons))
 
 
+def _delete_line(req):
+    p = req.payment
+    disc = f" + chegirma {money(p.discount)}" if p.discount else ""
+    return f"{escape(p.contract.name)}\n{money(p.amount)}{disc} · {p.date:%d.%m.%Y} · chek №{p.number}"
+
+
+def payment_delete_requested(req):
+    notify("approval", f"🗑 <b>To'lovni o'chirish so'ralmoqda</b>\n{_delete_line(req)}{_comment(req.reason)}\n✍️ {escape(str(req.created_by))}\n"
+                       "Saytda: Tasdiqlashlar → To'lov o'chirish", branch=req.payment.branch, only=is_top, exclude=req.created_by)
+
+
+def payment_delete_reviewed(req, user):
+    """Javob so'ragan xodimga boradi (xabar sozlamasidan qat'i nazar)."""
+    who = req.created_by
+    if who is None or who.pk == user.pk:
+        return
+    head = "✅ <b>To'lov o'chirildi</b>" if req.status == "Tasdiqlandi" else "❌ <b>To'lovni o'chirish rad etildi</b>"
+    notify("approval", f"{head}\n{_delete_line(req)}{_comment(req.reject_reason)}\n✍️ {escape(str(user))}", default_users=[who],
+           only=lambda u: u.pk == who.pk, force=True)
+
+
 def transfer_created(t):
     from apps.finance.services import scoped_account_ids
 
