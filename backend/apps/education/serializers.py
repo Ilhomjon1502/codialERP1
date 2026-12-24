@@ -69,7 +69,7 @@ class ContractSerializer(BranchScopedSerializerMixin, serializers.ModelSerialize
 
     class Meta:
         model = Contract
-        fields = ["id", "branch", "student", "student_data", "course", "group", "type", "number", "name", "start", "end", "stop_reason", "comment",
+        fields = ["id", "branch", "student", "student_data", "course", "group", "type", "number", "name", "start", "end", "stop_reason", "stop_note", "comment",
                   "opening", "status", "charged", "paid", "discount", "balance", "created_by", "created_at"]
         read_only_fields = ["number", "created_by", "created_at"]
 

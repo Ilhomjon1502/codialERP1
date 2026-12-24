@@ -26,7 +26,7 @@ def contracts_xlsx(contracts):
     for c in contracts:
         st, p = c.student, c.student.parent
         ws.append([c.number, st.full_name, st.phone1, st.phone2, str(p) if p else "", p.phone if p else "", str(c.course), str(c.group), c.type,
-                   c.start_date, c.end_date, c.stop_reason, services.period_status(c.start_date, c.end_date),
+                   c.start_date, c.end_date, c.stop_text, services.period_status(c.start_date, c.end_date),
                    int(c.charged), int(c.paid), int(c.discount_sum), int(c.balance)])
     for row in ws.iter_rows(min_row=2):
         for cell in row:

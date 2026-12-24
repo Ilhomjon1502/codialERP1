@@ -135,7 +135,7 @@ def cash_type(v, default=CashType.CASH):
     return MONEY.get(str(v or "").upper(), default)
 
 
-def pick(item, field, label, value, candidates, required=True, literal=False):
+def pick(item, field, label, value, candidates, required=True, literal=False, limit=match.MAX_OPTIONS):
     """candidates: [(obj, nomi)] yoki [(kalit, nomi)]. Avval menejer tanlagani, keyin nom bo'yicha moslash.
     literal=True — topilgan nom xabarda aytilgan bo'lishi shart (kurs, xodim, kreditor, manba), aks holda menejer tanlaydi."""
     candidates = list(candidates)
@@ -146,7 +146,7 @@ def pick(item, field, label, value, candidates, required=True, literal=False):
                 return obj
     if not value and not required:
         return None
-    obj, options = match.find(value, candidates)
+    obj, options = match.find(value, candidates, limit)
     if obj is not None and literal and not was_said(dict((id(o), n) for o, n in candidates)[id(obj)]):
         raise Need(field, f"{label}: aytilgan nom ro'yxatda yo'q — tanlang", [(str(getattr(o, "pk", o)), n) for o, n in candidates[:match.MAX_OPTIONS]])
     if obj is not None:

@@ -144,7 +144,8 @@
     5: "O'qishni boshladi", 6: "Ma'qul kelmadi", 7: "Ma'qul kelmadi (Sifatsiz)", 8: "Keyinroq o'qiydi",
   };
   A.ATT = { 1: 'Keldi', 0: 'Sababli', X: 'Besabab', '-': 'Nofaol' };
-  A.STOP_REASONS = ['Kursni tamomladi', 'Moliyaviy qiyinchilik', 'Dars sifatidan qoniqmadi', 'Markaz sharoiti yoqmadi', "Chetlashtirildi - o'zlashtirish past", 'Chetlashtirildi - xulqi yomon', "Kurs yoqmadi - Boshqa kursga o'tyapti"];
+  A.STOP_REASONS = ['Kursni tamomladi', 'Moliyaviy qiyinchilik', 'Dars sifatidan qoniqmadi', 'Markaz sharoiti yoqmadi', "Chetlashtirildi - o'zlashtirish past", 'Chetlashtirildi - xulqi yomon', "Kurs yoqmadi - Boshqa kursga o'tyapti", 'Boshqa'];
+  A.stopText = (c) => (c.stop_note ? `${c.stop_reason}: ${c.stop_note}` : c.stop_reason || '');
   A.CONTACT = ["Bog'lanishga", 'Gaplashildi', "Tushib bo'lmadi", "Noto'g'ri raqam"];
 
   /* ================= Hisob-kitob servislari ================= */

@@ -242,7 +242,10 @@ def _notify_staff(sv):
     from apps.notifications import services as notif
 
     c = sv.contract
-    lines = [f"📝 <b>So'rovnoma javobi</b>\n{escape(sv.student.full_name)} · {escape(c.course.name)}" + (f"\nShartnomada: {escape(sv.stop_reason)}" if sv.stop_reason else "")]
+    lines = [f"📝 <b>So'rovnoma javobi</b>\n{escape(sv.student.full_name)} · {escape(c.course.name)}"]
+    if sv.stop_reason:
+        note = f" — {escape(c.stop_note)}" if c.stop_note else ""
+        lines[0] += f"\nShartnomada: {escape(sv.stop_reason)}{note}"
     lines += [f"• {escape(a['question'])}: <b>{escape(a['answer'])}</b>" for a in sv.answers]
     notif.notify("survey", "\n".join(lines), branch=sv.branch, key=f"survey:{sv.pk}")
 

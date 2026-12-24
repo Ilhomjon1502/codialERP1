@@ -54,6 +54,7 @@ class Contract(BaseModel):
         LOW_PERF = "Chetlashtirildi - o'zlashtirish past", "Chetlashtirildi - o'zlashtirish past"
         BEHAVIOUR = "Chetlashtirildi - xulqi yomon", "Chetlashtirildi - xulqi yomon"
         OTHER_COURSE = "Kurs yoqmadi - Boshqa kursga o'tyapti", "Kurs yoqmadi - Boshqa kursga o'tyapti"
+        OTHER = "Boshqa", "Boshqa"  # sababni yozib tushuntirish majburiy (stop_note)
 
     branch = models.ForeignKey("references.Branch", on_delete=models.PROTECT, related_name="contracts")
     student = models.ForeignKey("crm.Student", on_delete=models.PROTECT, related_name="contracts", verbose_name="Talaba")
@@ -64,6 +65,7 @@ class Contract(BaseModel):
     start_date = models.DateField("Boshlanish sana")
     end_date = models.DateField("Tugash sana", null=True, blank=True)
     stop_reason = models.CharField("To'xtatish sababi", max_length=48, choices=StopReason.choices, blank=True)
+    stop_note = models.CharField("To'xtatish izohi", max_length=300, blank=True)
     comment = models.TextField("Izoh", blank=True)
     opening_balance = models.DecimalField("Boshlang'ich qoldiq (AppSheet'dan)", default=0, **Money)
 
@@ -77,6 +79,11 @@ class Contract(BaseModel):
     @property
     def name(self):
         return f"{self.student} №{self.number}"
+
+    @property
+    def stop_text(self):
+        """Sabab, «Boshqa» bo'lsa izohi bilan — hisobot, eksport va xabarlar uchun."""
+        return f"{self.stop_reason}: {self.stop_note}" if self.stop_note else self.stop_reason
 
     def __str__(self):
         return self.name

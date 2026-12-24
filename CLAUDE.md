@@ -574,7 +574,7 @@ Diqqat: AppSheet'da `Exchange`, `CommentToCreditors`, `Parent_Comment`, `Discoun
   - maydonlar: `branch`, `student` (shu filialdan), `course` (filialdagi faol kurs), `group` (shu kurs va filialdagi faol guruh; kurs o'zgarsa guruh tozalanadi), `type`, `number`, `start_date` (standart bugun), `end_date` (≥ start), `stop_reason`, `comment`, `file` (PDF), `opening_balance`;
   - `type`: Grant / Pullik (standart Pullik, faqat Admin va Bosh menejer o'zgartiradi);
   - `number` avtomatik: filial bo'yicha max+1. Nomi: `"{student.full_name} №{number}"`;
-  - `stop_reason` (`end_date` bo'lsa majburiy): Kursni tamomladi, Moliyaviy qiyinchilik, Dars sifatidan qoniqmadi, Markaz sharoiti yoqmadi, Chetlashtirildi - o'zlashtirish past, Chetlashtirildi - xulqi yomon, Kurs yoqmadi - Boshqa kursga o'tyapti;
+  - `stop_reason` (`end_date` bo'lsa majburiy): Kursni tamomladi, Moliyaviy qiyinchilik, Dars sifatidan qoniqmadi, Markaz sharoiti yoqmadi, Chetlashtirildi - o'zlashtirish past, Chetlashtirildi - xulqi yomon, Kurs yoqmadi - Boshqa kursga o'tyapti, Boshqa (2026-12-24; izohi `stop_note` majburiy);
   - filial va talaba yaratilgandan keyin o'zgarmaydi; kursni Admin, Bosh menejer va Administrator+Hisobchi o'zgartiradi (2026-10-26; guruh yangi kursdan tanlanadi, o'tgan darslar eski kurs narxida qoladi);
   - `status`: end bor va end < bugun → Nofaol; start > bugun → Rejada; aks holda Faol (AppSheet formulasi buzilgan, 18-bo'lim 1-savol);
   - **qarz:** `debt = Σ attendance.student_debt − Σ payments.amount − Σ payments.discount + opening_balance`. Shartnoma sahifasida "Shartnoma summasi" (Σ student_debt), "To'lov summasi", "Chegirma summasi" va "Balans" ko'rsatiladi;

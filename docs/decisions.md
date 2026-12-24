@@ -291,3 +291,8 @@
 - Admin va Bosh menejerdan boshqalar to'lovni o'zi o'chirmaydi (bugungi, tasdiqlanmagan to'lov ham): 🗑 tugmasi sabab bilan so'rov yuboradi.
 - Bosh menejer/Admin Tasdiqlashlar → «To'lov o'chirish»da tasdiqlaydi yoki sabab yozib rad etadi; so'ragan xodimga Telegram xabar boradi.
 - Muddat (6.4) so'rovga qo'llanmaydi.
+
+## 2026-12-24 — To'xtatish sababi «Boshqa» (buyurtmachi so'rovi)
+
+- «Boshqa» tanlansa izoh majburiy. Izoh alohida maydonda (`Contract.stop_note`): umumiy «Izoh» ishlatilsa, avvaldan yozilgan boshqa gap talabni bajargandek o'tib ketardi.
+- Izoh shartnoma sahifasi, Excel, 19:00 hisoboti, Telegram xabari va ovozli buyruqda sabab bilan birga ko'rinadi.

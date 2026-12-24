@@ -106,7 +106,7 @@ def _ctx_lists(user):
     lines.append("Guruhlar (kurs raqam — ustoz, kunlar, vaqt): " + "; ".join(
         f"{g.course.name} {g.number} — {g.teacher.full_name if g.teacher_id else ''}, {g.day_pattern.name}, {g.time.start_time:%H:%M}" for g in groups.order_by("course__name", "number")))
     lines.append("Lid holatlari: " + ", ".join(f"{s.value}. {s.label}" for s in Lead.LeadStatus))
-    lines.append("Shartnoma to'xtatish sabablari: " + ", ".join(Contract.StopReason.values))
+    lines.append("Shartnoma to'xtatish sabablari: " + ", ".join(Contract.StopReason.values) + " (Boshqa — tushuntirishi comment'da bo'lsin)")
     staff = User.objects.filter(employment_status=User.Employment.ACTIVE).exclude(role__code=RoleCode.BOSHQA).select_related("role").order_by("full_name")
     lines.append("Xodimlar: " + ", ".join(f"{u.full_name} ({u.role.name if u.role else '—'})" for u in staff))
     return "\n".join(lines)

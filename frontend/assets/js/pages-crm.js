@@ -706,7 +706,7 @@
               { h: 'Shartnoma', f: (c) => `<a href="#/contracts/${c.id}" class="${A.isDebt(c.balance) ? 't-red' : ''}">${esc(c.name)}</a>` },
               { h: 'Turi', f: (c) => (c.type === 'Grant' ? A.badge('Grant', 'blue') : 'Pullik') },
               { h: 'Boshlanish', f: (c) => A.fdate(c.start) },
-              { h: 'Tugash', f: (c) => (c.end ? `${A.fdate(c.end)} <span class="muted small">${esc(c.stop_reason)}</span>` : '—') },
+              { h: 'Tugash', f: (c) => (c.end ? `${A.fdate(c.end)} <span class="muted small">${esc(A.stopText(c))}</span>` : '—') },
               { h: 'Status', f: (c) => A.contractStatusBadge(c.status) },
               { h: 'Balans', f: (c) => A.moneyCell(c.balance, true), cls: 'num' },
             ],
@@ -767,12 +767,13 @@
           help: () => (lock() ? "To'xtatish: tugash sanasi oxirgi 30 kun ichida" : ''),
           validate: (d, x) => (d && d < x.start ? "Boshlanish sanadan kichik bo'lolmaydi" : d && lock() && A.diffDays(d, A.today()) > 30 ? "Tugash sanasini oxirgi 30 kun ichida qo'yish mumkin" : '') },
         { name: 'stop_reason', label: "To'xtatish sababi", type: 'select', options: A.STOP_REASONS, show: (x) => x.end, required: (x) => !!x.end },
+        { name: 'stop_note', label: "Boshqa sabab — izoh", type: 'textarea', show: (x) => x.end && x.stop_reason === 'Boshqa', required: (x) => !!x.end && x.stop_reason === 'Boshqa' },
         { name: 'comment', label: "Qo'shimcha izoh", type: 'textarea', show: (x) => x.type },
       ],
       async onSubmit(x) {
         const rec = lock()
-          ? { end: x.end || null, stop_reason: x.end ? x.stop_reason : '', comment: x.comment || '' }
-          : { course: x.course, group: x.group, type: x.type, start: x.start, end: x.end || null, stop_reason: x.end ? x.stop_reason : '', comment: x.comment || '' };
+          ? { end: x.end || null, stop_reason: x.end ? x.stop_reason : '', stop_note: (x.end && x.stop_reason === 'Boshqa' && x.stop_note) || '', comment: x.comment || '' }
+          : { course: x.course, group: x.group, type: x.type, start: x.start, end: x.end || null, stop_reason: x.end ? x.stop_reason : '', stop_note: (x.end && x.stop_reason === 'Boshqa' && x.stop_note) || '', comment: x.comment || '' };
         const saved = isNew ? await A.http.post('/contracts/', { ...rec, student: x.student }) : await A.http.patch(`/contracts/${c.id}/`, rec);
         A.keepContract(saved);
         await A.reloadGroups();
@@ -829,7 +830,7 @@
             <dt>Vasiy</dt><dd>${parent ? `${parent.relation ? esc(parent.relation) + ': ' : ''}${esc(parent.first_name)} ${esc(parent.last_name)} · <a href="tel:+998${parent.phone}">${parent.phone}</a>` : '—'}</dd>
             <dt>Kurs / guruh</dt><dd>${esc(A.courseName(c.course))} · <a href="#/groups/${c.group}">${esc(A.groupName(c.group))}</a></dd>
             <dt>Muddat</dt><dd>${A.fdate(c.start)} — ${c.end ? A.fdate(c.end) : '…'}</dd>
-            ${c.stop_reason ? `<dt>To'xtatish sababi</dt><dd>${esc(c.stop_reason)}</dd>` : ''}
+            ${c.stop_reason ? `<dt>To'xtatish sababi</dt><dd>${esc(A.stopText(c))}</dd>` : ''}
             <dt>Yosh guruhi</dt><dd>${esc(c.age_group || '—')}</dd>
             <dt>Izoh</dt><dd>${esc(c.comment || '—')}</dd>
             <dt>Qo'shdi</dt><dd>${esc(A.userName(c.created_by))}, ${A.fdt(c.created_at)}</dd>

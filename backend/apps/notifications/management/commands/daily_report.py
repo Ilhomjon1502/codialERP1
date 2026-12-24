@@ -88,7 +88,7 @@ def contract_changes(added, stopped):
     if stopped:
         L.append(f"➖ <b>To'xtatildi ({len(stopped)}):</b>" if added else f"\n➖ <b>To'xtatildi ({len(stopped)}):</b>")
         for c, who in stopped[:cap]:
-            reason = c.stop_reason or "sababi yo'q"
+            reason = c.stop_text or "sababi yo'q"
             L.append(f"  • {e(c.student.full_name)} — {e(c.course.name)} · {e(reason)} · {e(who or 'Tizim')}")
         if len(stopped) > cap:
             L.append(f"  <i>… yana {len(stopped) - cap} ta</i>")

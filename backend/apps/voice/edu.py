@@ -308,9 +308,15 @@ def r_contract_update(ctx, item):
     if s.get("stop") or s.get("end_date") or s.get("stop_reason"):
         end = parse_date(s.get("end_date"), ctx.day)
         reasons = [(r, r) for r in Contract.StopReason.values]
-        reason = pick(item, "stop_reason", "To'xtatish sababi", s.get("stop_reason"), reasons)
+        reason = pick(item, "stop_reason", "To'xtatish sababi", s.get("stop_reason"), reasons, limit=len(reasons))  # hammasi, «Boshqa» ham
         data.update(end_date=end, stop_reason=reason)
         lines += [f"Tugash sanasi: <b>{end:%d.%m.%Y}</b>", f"Sabab: <b>{escape(reason)}</b>"]
+        if reason == Contract.StopReason.OTHER:  # aytilgan izoh — sababning izohi, shartnomaning umumiy izohi emas
+            note = str(s.get("comment") or c.stop_note or "").strip()[:300]
+            if not note:
+                raise Bad("«Boshqa» sababi tanlandi — nega to'xtatayotganini ham ayting")
+            data["stop_note"] = note
+            lines.append(f"Sabab izohi: <b>{escape(note)}</b>")
     if s.get("group"):
         g = pick_group(item, "group", s["group"], c.branch, c.course)
         if g.pk != c.group_id:
@@ -329,7 +335,7 @@ def r_contract_update(ctx, item):
     if s.get("resume"):  # to'xtatilganni qayta tiklash
         data.update(end_date=None, stop_reason="")
         lines.append("<b>Qayta faollashtiriladi</b> (tugash sanasi olib tashlanadi)")
-    if s.get("comment"):
+    if s.get("comment") and "stop_note" not in data:
         data["comment"] = str(s["comment"])
         lines.append(f"Izoh: {escape(data['comment'])}")
     if not data:

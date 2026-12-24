@@ -220,7 +220,7 @@
             .join('')}</tbody></table></div>
           <p class="muted small">1 — keldi, 0 — sababli, X — besabab, – — nofaol, · — davomat olinmagan</p>
         </section>
-        ${inactive.length ? `<section class="card"><h2>Nofaol talabalar</h2>${A.table([{ h: 'Shartnoma', f: (c) => `<a href="#/contracts/${c.id}">${esc(c.name)}</a>` }, { h: 'Tugagan', f: (c) => A.fdate(c.end) }, { h: 'Sabab', f: (c) => esc(c.stop_reason) }], inactive)}</section>` : ''}`;
+        ${inactive.length ? `<section class="card"><h2>Nofaol talabalar</h2>${A.table([{ h: 'Shartnoma', f: (c) => `<a href="#/contracts/${c.id}">${esc(c.name)}</a>` }, { h: 'Tugagan', f: (c) => A.fdate(c.end) }, { h: 'Sabab', f: (c) => esc(A.stopText(c)) }], inactive)}</section>` : ''}`;
     },
   });
 

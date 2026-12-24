@@ -222,13 +222,15 @@ def validate_contract(user, d, instance=None):
         raise ValidationError({"end": "Boshlanish sanadan kichik bo'lolmaydi"})
     if end and not get("stop_reason"):
         raise ValidationError({"stop_reason": "Tugash sana kiritilsa, to'xtatish sababi majburiy"})
+    if end and get("stop_reason") == Contract.StopReason.OTHER and not (get("stop_note") or "").strip():
+        raise ValidationError({"stop_note": "«Boshqa» tanlansa, sababini yozing"})
     if period_status(start, end) != NOFAOL:
         dup = Contract.objects.filter(student=student, group=group).exclude(pk=getattr(instance, "pk", None)).exclude(end_date__lt=today())
         if dup.exists():
             raise ValidationError({"group": "Bu talabaning shu guruhda faol shartnomasi bor"})
 
 
-STOP_FIELDS = {"end", "stop_reason", "comment"}
+STOP_FIELDS = {"end", "stop_reason", "stop_note", "comment"}
 STOP_DAYS = 30
 
 
@@ -251,6 +253,10 @@ def save_contract(user, d, instance=None):
     d = dict(d)
     if not d.get("end_date", getattr(instance, "end_date", None)):
         d["stop_reason"] = ""
+    if d.get("stop_reason", getattr(instance, "stop_reason", "")) != Contract.StopReason.OTHER:
+        d["stop_note"] = ""
+    elif "stop_note" in d:
+        d["stop_note"] = d["stop_note"].strip()
     validate_contract(user, d, instance)
     if instance is None:
         c = Contract(**d, number=next_contract_number(d["branch"]), created_by=user, updated_by=user)
@@ -273,7 +279,7 @@ def save_contract(user, d, instance=None):
     if type_changed:
         notes.append(f"Turi: {instance.type}")
     if instance.end_date and str(instance.end_date) != str(before.get("end_date") or ""):
-        notes.append(f"Tugadi: {instance.end_date:%d.%m.%Y}" + (f" ({instance.stop_reason})" if instance.stop_reason else ""))
+        notes.append(f"Tugadi: {instance.end_date:%d.%m.%Y}" + (f" ({instance.stop_text})" if instance.stop_reason else ""))
     if notes:
         notif.contract_saved(instance, user, False, "; ".join(notes))
     return instance

@@ -20,12 +20,12 @@ def _tokens(s):
     return [t for t in norm(s).replace("'", "").split() if t]
 
 
-def find(name, candidates):
+def find(name, candidates, limit=MAX_OPTIONS):
     """candidates: [(obj, label)]. Qaytaradi: (obj | None, [(obj, label)] — tanlash uchun variantlar)."""
     candidates = list(candidates)
     n = norm(name)
     if not n:
-        return None, candidates[:MAX_OPTIONS]
+        return None, candidates[:limit]
     exact = [c for c in candidates if norm(c[1]) == n]
     if len(exact) == 1:
         return exact[0][0], []
@@ -43,4 +43,4 @@ def find(name, candidates):
         second = difflib.SequenceMatcher(None, n, norm(scored[1][1])).ratio() if len(scored) > 1 else 0
         if best >= 0.8 and best - second >= 0.1:
             return scored[0][0], []
-    return None, scored[:MAX_OPTIONS]
+    return None, scored[:limit]

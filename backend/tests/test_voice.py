@@ -615,3 +615,12 @@ def test_salary_payout_period_without_year_goes_to_current_year(env, tg, llm):
     press(f"vc:ok:{last_cmd().pk}")
     p = SalaryPayout.objects.get()
     assert (p.year, p.month) == (TODAY.year, TODAY.month)
+
+
+def test_contract_stop_other_keeps_note(env, tg, llm, school):
+    llm.reply = {"transcript": "x", "items": [{"type": "contract_update", "student": "Ali Valiyev",
+                                               "set": {"stop": True, "stop_reason": "Boshqa", "comment": "Ko'chib ketdi"}}]}
+    voice.handle_update(text_msg("Ali Valiyevni to'xtat, ko'chib ketdi"))
+    press(f"vc:ok:{last_cmd().pk}")
+    c = Contract.objects.get(student__first_name="Ali")
+    assert (c.stop_reason, c.stop_note, c.comment) == ("Boshqa", "Ko'chib ketdi", "")
