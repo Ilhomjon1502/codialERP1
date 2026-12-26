@@ -303,3 +303,11 @@
 - **Ilova 6.7:** tugma olib tashlandi; papka tanlanmagan bo'lsa yozuvchining o'z papkasi olinadi; papka qayta tanlansa oradagi yuklanmagan yozuvlar tashlab ketilmaydi; yozuv 30 daqiqadan ortiq yuklanmasa telefonda bildirishnoma; 30 kundan eski fayllar qayta ko'rilmaydi (yuklanganlar ro'yxati 1500 dan oshganda eskilari qayta-qayta yuklanib qolardi).
 - **Bot xabari:** «yozuv kelmagan» va «yozuv qisqa» alohida, har birining o'z yo'riqnomasi bilan (avval hamma holatda karnay tugmasi ayblanardi).
 - **Asoschi (buyurtmachi qarori):** har bir yozuv shart emas — kunlik hisobotga qo'shimcha bitta «Qo'ng'iroqlar xulosasi» boradi (`coach.founder_text`), audio va izohlar faqat Bosh menejerga. Instagram/Facebook audiolarini bittalab yuborish standart o'chiq (`IG_CALLS_AUDIO=1` qaytaradi).
+
+## 2026-12-26 — SMS nega kechikib yoki umuman ketmagani (ilova 6.8, modul 1.3)
+
+- **Topilgan sabablar:** (1) ekran o'chib telefon uxlaganda ilovaning 30 soniyalik taymeri to'xtagan — 17–26.12 da telefon ish vaqtida ham 15–60 daqiqadan ERP bilan aloqasiz qolgan; (2) quvvat tugab telefon 24.12 18:02 dan 25.12 10:15 gacha o'chiq turgan (14.12 va 24.12 da ham shunday o'chgan), 25.12 10:00 dagi 115 ta bonus SMS shuning uchun kechikkan; (3) yoqilgan zahoti MIUI ilovani o'chirgan va u olgan SMS'lardan 7 tasi yo'qolgan; (4) «So'nggi ilovalar»dagi tozalash tugmasi ham ilovani o'chirgan.
+- **Ilova 6.8:** `Tick` — uyg'otuvchi budilnik (8:00–21:00 da 2 daqiqada, tunda 15 daqiqada bir); olingan SMS'lar telefonda eslab qolinadi va ilova o'chsa ham davom ettiriladi. Ikki marta yuborilmasligi uchun avval telefonning «Yuborilgan» papkasi tekshiriladi, 25 daqiqadan eskisi yuborilmaydi (ERP'da «Qayta yuborish»).
+- **Modul 1.3:** ilova «So'nggi ilovalar»da qulflanadi, o'chgan xizmat bir daqiqada qayta yoqiladi.
+- **Bot (Administrator, Administrator+Hisobchi, Bosh menejer):** quvvat 20% va 10% dan pasaysa «🪫», telefon ish vaqtida 20 daqiqa jim bo'lsa «📴» (`rec_watch.battery`, `phone_silent`). Yakshanba kuni «📴» yuborilmaydi.
+- **O'chiq qoidalar:** «Yangi lid», «Sinov darsga qatnashdi», «Sababsiz kelmagan» SMS qoidalarini Bosh menejer o'zi o'chirgan (24.11, 10.11, 23.10) — bu nosozlik emas.

@@ -25,13 +25,26 @@ setup() {
   fi
 }
 
+# 2026-12-26: MIUI «So'nggi ilovalar»dagi tozalash tugmasi (OneKeyClean) ilovani o'chirardi — ro'yxatda qulflaymiz (🔒).
+lock_recents() {
+  cur=$(settings get system locked_apps)
+  case "$cur" in
+    *"\"$PKG\""*) return ;;
+    *'{"u":0,"pkgs":['*) new=$(echo "$cur" | sed "s/{\"u\":0,\"pkgs\":\[/&\"$PKG\",/; s/,\]/]/") ;;
+    *) new="[{\"u\":0,\"pkgs\":[\"$PKG\"]}]" ;;
+  esac
+  settings put system locked_apps "$new" && echo "$(date '+%d.%m %H:%M') so'nggi ilovalarda qulflandi" >> $LOG
+}
+
 echo "$(date '+%d.%m %H:%M') ishga tushdi" > $LOG
 n=0
 while true; do
   if pm path $PKG >/dev/null 2>&1; then
-    [ $((n % 60)) -eq 0 ] && setup              # har soatda (ilova yangilansa MIUI ruxsatlarni tiklaydi)
+    # har soatda, yoki MIUI avtozapuskni o'chirgan bo'lsa darhol (ilova yangilansa u ruxsatlarni o'chiradi)
+    if [ $((n % 60)) -eq 0 ] || ! appops get $PKG 10008 | grep -q allow || ! appops get $PKG 10020 | grep -q allow; then setup; lock_recents; fi
     pid=$(pidof $PKG)
-    if [ -z "$pid" ]; then
+    # jarayon tirik, lekin xizmat o'chgan bo'lishi mumkin (25.12: MiuiMemoryService o'chirgan, SMS navbati 14 daqiqa so'ralmagan)
+    if [ -z "$pid" ] || ! dumpsys activity services $PKG/.CallService | grep -q ServiceRecord; then
       setup                                     # ilova yangilangan/qayta o'rnatilgan bo'lishi mumkin — MIUI ruxsatlarni tiklagan (15.12: 10020 yana «ignore» bo'lib qoldi)
       am start-foreground-service -n $PKG/.CallService >/dev/null 2>&1
       echo "$(date '+%d.%m %H:%M') qayta yoqildi" >> $LOG

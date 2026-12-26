@@ -3,6 +3,7 @@
 import datetime
 
 import pytest
+from django.utils import timezone
 
 from apps.calls import services
 from apps.calls.models import CallDevice, CallRecord
@@ -626,6 +627,47 @@ def test_recorder_down_is_alerted_before_calls_are_lost(watch):
     assert CallDevice.objects.get().recorder_down_at is None
     watch["tick"](65)
     assert watch["outbox"]().count() == 2
+
+
+def test_low_battery_is_alerted_once_per_level(watch, monkeypatch, django_capture_on_commit_callbacks):
+    """24–25.12.2026: telefon quvvati tugab 16 soat o'chiq turgan, 7 ta SMS yo'qolgan. Ilova 6.8 ping'da quvvatini aytadi."""
+    api, token = watch["api"], watch["token"]
+    noon = timezone.make_aware(datetime.datetime(2026, 12, 25, 12, 0))
+    monkeypatch.setattr("apps.calls.rec_watch.timezone.now", lambda: noon)
+
+    def ping(q):
+        with django_capture_on_commit_callbacks(execute=True):
+            assert api().get(f"/api/v1/calls/ping/?recorder=ok{q}", HTTP_AUTHORIZATION=f"Device {token}").status_code == 200
+
+    for q in ("", "&battery=55&charging=0", "&battery=12&charging=1", "&battery=abc", "&battery=999&charging=0"):
+        ping(q)
+    assert watch["outbox"]().count() == 0
+    ping("&battery=18&charging=0")
+    ping("&battery=17&charging=0")
+    assert watch["outbox"]().count() == 1 and "quvvati 18%" in watch["outbox"]().get().text
+    ping("&battery=9&charging=0")
+    assert watch["outbox"]().count() == 2  # 10% dan past — yana bir marta
+
+
+@pytest.mark.parametrize("version,day,hour,minute,silent_min,expected", [
+    ("6.8-root", 25, 9, 0, 30, 1),     # juma, ish vaqti
+    ("6.8-root", 25, 9, 0, 10, 0),     # endigina aloqada bo'lgan
+    ("6.8-root", 25, 8, 10, 600, 0),   # hali ish boshlanmagan
+    ("6.8-root", 27, 12, 0, 600, 0),   # yakshanba
+    ("6.7-root", 25, 12, 0, 600, 0),   # eski ilova uxlab qoladi — belgi emas
+])
+def test_silent_phone_is_alerted_in_work_hours(watch, django_capture_on_commit_callbacks, version, day, hour, minute, silent_min, expected):
+    from apps.calls import rec_watch
+    from apps.calls.models import CallDevice
+
+    now = timezone.make_aware(datetime.datetime(2026, 12, day, hour, minute))
+    CallDevice.objects.update(app_version=version, last_seen_at=now - datetime.timedelta(minutes=silent_min))
+    for shift in (0, 5):
+        with django_capture_on_commit_callbacks(execute=True):
+            rec_watch.tick(now=now + datetime.timedelta(minutes=shift))
+    assert watch["outbox"]().count() == expected
+    if expected:
+        assert "aloqada emas" in watch["outbox"]().get().text and "08:30" in watch["outbox"]().get().text
 
 
 def test_recordings_list_shows_one_row_per_file(api, paired, make_user, media):

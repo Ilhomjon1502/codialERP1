@@ -49,6 +49,12 @@ Terish ilovasida suhbat yozuvini tinglash (`phone/Playback.kt`, `PhoneData.kt`, 
 
 Tashxis: telefonda `su -c 'cat /data/data/uz.codial.calls/shared_prefs/codial_calls.xml'` (`rec_tree`, `rec_since`, `rec_last_at`, `rec_error`).
 
+## 6.8 — uyquda ham ishlaydi, SMS yo'qolmaydi (2026-12-26)
+- `Tick.java`: `AlarmManager.setExactAndAllowWhileIdle` zanjiri. `CallService` dagi `Handler.postDelayed` protsessor uxlaganda to'xtaydi (server jurnalida 15–60 daqiqalik jimlik) — budilnik uyg'otadi, SMS navbati, 10 daqiqada bir qo'ng'iroqlar/kelgan SMS/yozuvlar/nazoratni bajaradi va wakelock'ni darhol qo'yib yuboradi.
+- `Prefs.smsOut*`, `SmsSender.resume`: olingan SMS avval telefonga yoziladi. Natijasi 5 daqiqada kelmagani «Yuborilgan» papkasida bo'lsa — yuborildi, bo'lmasa bir marta qayta yuboriladi; 25 daqiqadan eskisi — xato.
+- `CallService.alive()`: jarayon tirik, xizmat o'chgan holat ham aniqlanadi. Ping'da `battery`, `charging`.
+- Tekshirish: `dumpsys alarm | grep Tick`; o'chish sabablari — `dumpsys activity exit-info uz.codial.calls`, `getprop persist.sys.boot.reason.history` (`shutdown,battery`).
+
 ## Tuzatishlar (nima uchun kerak bo'lgan)
 1. **Karnay/quloq almashganda yozuv uzilishi** (`ShellRecordingEngine.recoverCapture`): Android AudioRecord'ni uzadi va o'zi qayta ocholmaydi (`createRecord ... getInputForAttr -1`); oqim(lar) noldan qayta ochiladi. Ikkala oqim ham qayta ochiladi (Android tiklagani jim qaytaradi).
 2. **Ekran qulfi (swipe) yopiq turganda yozuv boshlanmasligi**: Android 11 da yozuv shell'ning «ko'rinadigan oynasi»ga tayanadi, qulf ustida u ko'rinmaydi (`recording not allowed for uid 2000`). `CallReceiver` jiringlash/javobda ekranni yoqadi va `UnlockActivity` bilan qulfni yechadi (+ to'liq ekranli bildirishnoma zaxirasi). `AudioRecordCapture`: urinish 25 × 200 ms.

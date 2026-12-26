@@ -138,3 +138,13 @@ Telefon olgan, lekin 30 daqiqa ichida natija qaytarmagan SMS «Xato: Telefondan 
 | Hisobchi | faqat ko'rish |
 
 «To'lovga tavsiya» ro'yxati faqat Qarzdorlar bo'limini ko'radiganlarga chiqadi. Bosh menejer ruxsatni «Rollar va ruxsatlar»da o'zgartiradi.
+
+## SMS ketmasa (2026-12-26)
+
+1. **Telefon yoqiqmi va zaryadda?** Eng ko'p sabab — quvvati tugab o'chib qolgani. Quvvat 20% dan pasaysa bot «🪫» xabar beradi; tunda ham zaryadda tursin.
+2. **Bot «📴 Qabul telefoni aloqada emas» dedimi?** Telefonni yoqing, Wi-Fi'ni tekshiring. Navbatdagi SMS'lar aloqa tiklangach o'zi ketadi.
+3. **«Xato» bo'lib qolgan SMS** — Qo'ng'iroqlar va SMS → SMS → «Qayta yuborish».
+4. **Kerakli SMS umuman yaratilmayaptimi?** Qo'ng'iroqlar va SMS → SMS → «Avtomatik SMS»da shu qoida yoqilganini tekshiring.
+5. «Yetkazilmadi» — SMS telefondan ketgan, lekin qabul qiluvchining raqami o'chiq yoki yaroqsiz.
+
+Ilova 6.8 dan boshlab navbat ekran o'chiq turganda ham har 2 daqiqada tekshiriladi (tunda 15 daqiqada).

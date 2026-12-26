@@ -19,7 +19,7 @@ from apps.core.pagination import Pagination
 from apps.core.viewsets import AuditedModelViewSet, BranchScopedSerializerMixin
 from apps.education.models import Attendance, Contract
 
-from . import ai_notes, auto_sms, lookup, operator, people, services, sms
+from . import ai_notes, auto_sms, lookup, operator, people, rec_watch, services, sms
 from .models import CallDevice, CallRecord, CallRecording, CallSuggestion, SmsMessage, SmsRule, SmsTemplate
 
 D = CallRecord.Direction
@@ -157,7 +157,7 @@ class RecordingView(DeviceAPIView):
 
 
 class PingView(DeviceAPIView):
-    """Ilova ulanishni tekshiradi: {name, branch}. `?recorder=ok|down` — telefondagi yozuvchi (Shizuku) holati."""
+    """Ilova ulanishni tekshiradi: {name, branch}. `?recorder=ok|down` — telefondagi yozuvchi holati, `battery=0..100&charging=0|1` — quvvati (6.8)."""
 
     def get(self, request):
         device = _device(request)
@@ -173,6 +173,9 @@ class PingView(DeviceAPIView):
             device.recorder_down_at = device.last_seen_at
             fields.append("recorder_down_at")
         device.save(update_fields=fields)
+        level = request.query_params.get("battery", "")
+        if level.isdigit() and int(level) <= 100:
+            rec_watch.battery(device, int(level), request.query_params.get("charging") == "1")
         return Response({"name": device.name, "branch": device.branch.name})
 
 

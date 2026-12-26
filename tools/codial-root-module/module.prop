@@ -1,6 +1,6 @@
 id=codial_keepalive
 name=Codial qo'ng'iroqlar — doimiy ishlash
-version=1.2
-versionCode=3
+version=1.3
+versionCode=4
 author=Codial
 description=Qabul telefonida Codial ilovasini doim ishlatib turadi: MIUI ruxsatlari, batareya cheklovi, o'chirilsa qayta yoqish (har daqiqa).

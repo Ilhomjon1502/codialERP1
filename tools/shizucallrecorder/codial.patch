@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 989f531..cf74455 100644
+index 989f531..9f545aa 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -61,12 +61,12 @@ android {
@@ -13,8 +13,8 @@ index 989f531..cf74455 100644
          // Keep theses two values hard-coded here and update them per version. (To keep F-Droid compatibility since their parser is very basic)
 -        versionCode = 20
 -        versionName = "2.0.0"
-+        versionCode = 67
-+        versionName = "6.7-root"
++        versionCode = 68
++        versionName = "6.8-root"
      }
      signingConfigs {
          // Signing config for CI environments.
@@ -30,7 +30,7 @@ index 989f531..cf74455 100644
       * Local Hidden Stubs for Android Framework (IContentProvider, etc)
       * This is a compile-time only dependency to satisfy the compiler for hidden Android framework types.
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
-index 18a8164..e67f817 100644
+index 18a8164..186d514 100644
 --- a/app/src/main/AndroidManifest.xml
 +++ b/app/src/main/AndroidManifest.xml
 @@ -38,12 +38,23 @@
@@ -66,7 +66,7 @@ index 18a8164..e67f817 100644
              </intent-filter>
          </activity>
  
-@@ -121,6 +131,125 @@
+@@ -121,6 +131,129 @@
              </intent-filter>
          </receiver>
  
@@ -171,6 +171,10 @@ index 18a8164..e67f817 100644
 +                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
 +            </intent-filter>
 +        </receiver>
++
++        <receiver
++            android:name="uz.codial.calls.Tick"
++            android:exported="false" />
 +
 +        <receiver
 +            android:name="uz.codial.calls.SmsSentReceiver"
@@ -1381,10 +1385,10 @@ index 0000000..e5292b3
 +}
 diff --git a/app/src/main/java/uz/codial/calls/BootReceiver.java b/app/src/main/java/uz/codial/calls/BootReceiver.java
 new file mode 100644
-index 0000000..c6c7a13
+index 0000000..a1f281c
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/BootReceiver.java
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,15 @@
 +package uz.codial.calls;
 +
 +import android.content.BroadcastReceiver;
@@ -1396,6 +1400,7 @@ index 0000000..c6c7a13
 +    @Override
 +    public void onReceive(Context ctx, Intent intent) {
 +        SyncJob.schedule(ctx);
++        Tick.schedule(ctx);
 +        CallService.start(ctx);
 +    }
 +}
@@ -1499,10 +1504,10 @@ index 0000000..6c77303
 +}
 diff --git a/app/src/main/java/uz/codial/calls/CallService.java b/app/src/main/java/uz/codial/calls/CallService.java
 new file mode 100644
-index 0000000..c5dbaad
+index 0000000..178f5e9
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/CallService.java
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,156 @@
 +package uz.codial.calls;
 +
 +import android.app.Notification;
@@ -1536,6 +1541,11 @@ index 0000000..c5dbaad
 +        int h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
 +        return h >= 8 && h < 21 ? SMS_POLL_DAY_MS : SMS_POLL_NIGHT_MS;
 +    }
++
++    private static volatile boolean live;
++
++    /** Xizmat shu jarayonda ishlayaptimi (6.8: jarayon tirik bo'lib, xizmat o'chgan holat bo'lgan — SMS navbati so'ralmay qolgan). */
++    static boolean alive() { return live; }
 +
 +    private final Handler handler = new Handler(Looper.getMainLooper());
 +    private final Runnable sync = () -> CallSync.request(this);
@@ -1579,6 +1589,8 @@ index 0000000..c5dbaad
 +    @Override
 +    public void onCreate() {
 +        super.onCreate();
++        live = true;
++        Tick.schedule(this);  // telefon uxlaganda ham ishlashi uchun budilnik
 +        observer = new ContentObserver(handler) {
 +            @Override
 +            public void onChange(boolean selfChange) {
@@ -1639,6 +1651,7 @@ index 0000000..c5dbaad
 +
 +    @Override
 +    public void onDestroy() {
++        live = false;
 +        rikka.shizuku.Shizuku.removeBinderDeadListener(shizukuDead);
 +        handler.removeCallbacksAndMessages(null);
 +        if (observer != null) getContentResolver().unregisterContentObserver(observer);
@@ -2204,10 +2217,10 @@ index 0000000..df04ad2
 +}
 diff --git a/app/src/main/java/uz/codial/calls/Prefs.java b/app/src/main/java/uz/codial/calls/Prefs.java
 new file mode 100644
-index 0000000..4e5a625
+index 0000000..65841da
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/Prefs.java
-@@ -0,0 +1,214 @@
+@@ -0,0 +1,269 @@
 +package uz.codial.calls;
 +
 +import android.content.Context;
@@ -2359,6 +2372,61 @@ index 0000000..4e5a625
 +        }
 +    }
 +
++    // ---------- Yo'ldagi SMS (6.8) ----------
++    // Serverdan olingan, lekin natijasi hali kelmagan SMS'lar: [{id, phone, text, at (olingan), handed (tizimga berilgan yoki 0), tries}].
++    // Ilova yoki telefon yuborish o'rtasida o'chsa (25.12.2026: 7 ta SMS shunday yo'qolgan), qayta yoqilganda shu ro'yxatdan davom etadi.
++
++    JSONArray smsOut() {
++        synchronized (LOCK) {
++            try {
++                return new JSONArray(sp.getString("sms_out", "[]"));
++            } catch (JSONException e) {
++                return new JSONArray();
++            }
++        }
++    }
++
++    void smsOutAdd(JSONArray msgs, long now) throws JSONException {
++        synchronized (LOCK) {
++            JSONArray a = smsOut();
++            for (int i = 0; i < msgs.length(); i++) {
++                JSONObject m = msgs.getJSONObject(i);
++                a.put(new JSONObject().put("id", m.getString("id")).put("phone", m.getString("phone")).put("text", m.getString("text"))
++                        .put("at", now).put("handed", 0).put("tries", 0));
++            }
++            sp.edit().putString("sms_out", a.toString()).commit();
++        }
++    }
++
++    /** Tizimga berilishidan OLDIN belgilanadi: jarayon aynan shu payt o'lsa ham ikki marta yuborilmaydi (avval «Yuborilgan» papkasi tekshiriladi). */
++    void smsOutHanded(String id, long now) {
++        synchronized (LOCK) {
++            JSONArray a = smsOut();
++            for (int i = 0; i < a.length(); i++) {
++                JSONObject m = a.optJSONObject(i);
++                if (m == null || !id.equals(m.optString("id"))) continue;
++                try {
++                    m.put("handed", now).put("tries", m.optInt("tries") + 1);
++                } catch (JSONException ignored) {
++                    // raqam va satr — xato bo'lmaydi
++                }
++            }
++            sp.edit().putString("sms_out", a.toString()).commit();
++        }
++    }
++
++    void smsOutDone(String id) {
++        synchronized (LOCK) {
++            JSONArray a = smsOut();
++            JSONArray rest = new JSONArray();
++            for (int i = 0; i < a.length(); i++) {
++                JSONObject m = a.optJSONObject(i);
++                if (m != null && !id.equals(m.optString("id"))) rest.put(m);
++            }
++            if (rest.length() != a.length()) sp.edit().putString("sms_out", rest.toString()).commit();
++        }
++    }
++
 +    // ---------- Suhbat yozuvlari (1.4) ----------
 +    private static final int REC_DONE_MAX = 3000;  // Recordings.MAX_AGE_MS ichidagi yozuvlardan ko'p bo'lsin, aks holda eskilari qayta-qayta yuklanadi
 +
@@ -2424,10 +2492,10 @@ index 0000000..4e5a625
 +}
 diff --git a/app/src/main/java/uz/codial/calls/RecorderWatch.java b/app/src/main/java/uz/codial/calls/RecorderWatch.java
 new file mode 100644
-index 0000000..c810ebd
+index 0000000..46cd308
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/RecorderWatch.java
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,174 @@
 +package uz.codial.calls;
 +
 +import android.app.Notification;
@@ -2475,13 +2543,38 @@ index 0000000..c810ebd
 +
 +    /** Asosiy oqimdan chaqiriladi; tekshiruv (root buyrug'i bo'lishi mumkin) va tarmoq so'rovi fon oqimida. */
 +    static void check(Context ctx) {
-+        Context app = ctx.getApplicationContext();
-+        Prefs p = new Prefs(app);
-+        if (!p.paired()) return;
-+        EXEC.execute(() -> {
++        submit(ctx.getApplicationContext());
++    }
++
++    /** Tekshiruv tugashini kutadi — budilnik (Tick) protsessorni shu vaqtgacha ushlab turadi. Fon oqimida. */
++    static void checkBlocking(Context ctx) {
++        try {
++            submit(ctx.getApplicationContext()).get(60, java.util.concurrent.TimeUnit.SECONDS);
++        } catch (InterruptedException e) {
++            Thread.currentThread().interrupt();
++        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException ignored) {
++            // keyingi tekshiruvda
++        }
++    }
++
++    private static java.util.concurrent.Future<?> submit(Context app) {
++        return EXEC.submit(() -> {
++            Prefs p = new Prefs(app);
++            if (!p.paired()) return;
 +            uploadCheck(app, p);
 +            if (p.recTree() != null) checkNow(app);  // papka yo'q bo'lsa yozuvchining o'zi ham ishlay olmaydi — uploadCheck xabar beradi
 +        });
++    }
++
++    /** Batareya: "&battery=57&charging=1" — server quvvat kam qolganda xodimlarga xabar beradi (6.8). Aniqlab bo'lmasa bo'sh. */
++    private static String batteryQuery(Context ctx) {
++        try {
++            android.os.BatteryManager bm = ctx.getSystemService(android.os.BatteryManager.class);
++            int level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
++            return level < 0 || level > 100 ? "" : "&battery=" + level + "&charging=" + (bm.isCharging() ? 1 : 0);
++        } catch (RuntimeException e) {
++            return "";
++        }
 +    }
 +
 +    /** Yozuvchi ishlay oladimi: Shizuku ishlayapti yoki root ruxsati bor (6.0). */
@@ -2549,7 +2642,7 @@ index 0000000..c810ebd
 +        reportedAt = now;
 +        Prefs p = new Prefs(ctx);
 +        try {
-+            Api.request(p.server(), "ping/?recorder=" + state, p.token(), null);
++            Api.request(p.server(), "ping/?recorder=" + state + batteryQuery(ctx), p.token(), null);
 +        } catch (IOException e) {
 +            reported = "";  // yetib bormadi — keyingi tekshiruvda qayta
 +        }
@@ -3049,10 +3142,10 @@ index 0000000..2091c01
 +}
 diff --git a/app/src/main/java/uz/codial/calls/SmsSender.java b/app/src/main/java/uz/codial/calls/SmsSender.java
 new file mode 100644
-index 0000000..f74bf93
+index 0000000..6a93862
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/SmsSender.java
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,239 @@
 +package uz.codial.calls;
 +
 +import android.Manifest;
@@ -3060,8 +3153,10 @@ index 0000000..f74bf93
 +import android.content.Context;
 +import android.content.Intent;
 +import android.content.pm.PackageManager;
++import android.database.Cursor;
 +import android.os.Build;
 +import android.os.PowerManager;
++import android.provider.Telephony;
 +import android.telephony.SmsManager;
 +import android.telephony.SubscriptionInfo;
 +import android.telephony.SubscriptionManager;
@@ -3087,7 +3182,10 @@ index 0000000..f74bf93
 +    private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
 +    private static final AtomicBoolean BUSY = new AtomicBoolean(false);
 +    private static final long PAUSE_MS = 4000;
-+    private static final int MAX_ROUNDS = 10;
++    private static final int MAX_ROUNDS = 40;               // 5 tadan: katta to'plam (oy boshi, bonus) bitta uyg'onishda tugasin
++    private static final long NO_RESULT_MS = 5 * 60_000L;   // tizimga berilgan SMS natijasi shuncha kutiladi
++    private static final long RESUME_MS = 25 * 60_000L;     // shundan eski SMS qayta yuborilmaydi: server uni 30 daqiqada «Xato» qiladi, xodim qo'lda yuborgan bo'lishi mumkin
++    private static final int MAX_TRIES = 2;
 +
 +    private SmsSender() {}
 +
@@ -3121,6 +3219,7 @@ index 0000000..f74bf93
 +        int total = 0;
 +        PowerManager.WakeLock lock = null;
 +        try {
++            total += resume(ctx, p);
 +            for (int round = 0; round < MAX_ROUNDS; round++) {
 +                JSONArray msgs = Api.request(p.server(), "sms/outbox/", p.token(), null).optJSONArray("messages");
 +                p.smsClearTransientError();
@@ -3129,6 +3228,7 @@ index 0000000..f74bf93
 +                    lock = ctx.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "codial:sms");
 +                    lock.acquire(15 * 60_000L);
 +                }
++                p.smsOutAdd(msgs, System.currentTimeMillis());  // yuborishdan oldin eslab qolinadi
 +                for (int i = 0; i < msgs.length(); i++) {
 +                    JSONObject m = msgs.getJSONObject(i);
 +                    send(ctx, m.getString("id"), m.getString("phone"), m.getString("text"));
@@ -3153,7 +3253,55 @@ index 0000000..f74bf93
 +        }
 +    }
 +
++    /**
++     * Oldingi safar yarim qolgan SMS'lar (6.8). Tizimga berilmagani — yuboriladi. Berilgan, lekin natijasi kelmagani — telefonning «Yuborilgan» papkasida
++     * bo'lsa «yuborildi» deb belgilanadi, bo'lmasa bir marta qayta yuboriladi. Juda eskirgani — xato (ERP'da «Qayta yuborish» bor).
++     */
++    private static int resume(Context ctx, Prefs p) throws InterruptedException {
++        JSONArray out = p.smsOut();
++        int n = 0;
++        for (int i = 0; i < out.length(); i++) {
++            JSONObject m = out.optJSONObject(i);
++            if (m == null) continue;
++            String id = m.optString("id"), phone = m.optString("phone"), text = m.optString("text");
++            long now = System.currentTimeMillis(), at = m.optLong("at"), handed = m.optLong("handed");
++            if (handed > 0) {
++                if (now - handed < NO_RESULT_MS) continue;  // natija hali kelishi mumkin
++                int box = box(ctx, phone, text, at);
++                if (box == Telephony.Sms.MESSAGE_TYPE_SENT) {
++                    report(ctx, id, true, "", "sent", "");
++                    continue;
++                }
++                if (box != 0 && box != Telephony.Sms.MESSAGE_TYPE_FAILED && now - at < RESUME_MS) continue;  // tizim navbatida turibdi
++            }
++            if (now - at > RESUME_MS || m.optInt("tries") >= MAX_TRIES) {
++                report(ctx, id, false, "Telefon yuborish paytida o'chib qolgan — «Qayta yuborish»ni bosing", "sent", "");
++                continue;
++            }
++            send(ctx, id, phone, text);
++            n++;
++            Thread.sleep(PAUSE_MS);
++        }
++        return n;
++    }
++
++    /** Shu SMS telefonning SMS bazasida qaysi papkada (Telephony.Sms.MESSAGE_TYPE_*); topilmasa 0. */
++    private static int box(Context ctx, String phone, String text, long since) {
++        String tail = phone.length() > 9 ? phone.substring(phone.length() - 9) : phone;
++        try (Cursor c = ctx.getContentResolver().query(Telephony.Sms.CONTENT_URI, new String[]{Telephony.Sms.ADDRESS, Telephony.Sms.TYPE},
++                "date >= ? AND body = ? AND type <> 1", new String[]{String.valueOf(since), text}, "date DESC")) {
++            while (c != null && c.moveToNext()) {
++                String a = c.getString(0) == null ? "" : c.getString(0).replaceAll("[^0-9]", "");
++                if (a.endsWith(tail)) return c.getInt(1);
++            }
++        } catch (RuntimeException ignored) {
++            // SMS o'qishga ruxsat yo'q — topilmadi deb hisoblaymiz
++        }
++        return 0;
++    }
++
 +    private static void send(Context ctx, String id, String phone, String text) {
++        new Prefs(ctx).smsOutHanded(id, System.currentTimeMillis());
 +        String info = "";
 +        try {
 +            // Tizimdagi «SMS uchun SIM» aniq ko'rsatiladi; qaysi SIM va operator ekani ERP'da ko'rinadi
@@ -3200,6 +3348,7 @@ index 0000000..f74bf93
 +    /** Natijani serverga yuboradi; internet bo'lmasa saqlab qo'yadi (keyingi `run` da qayta). stage: "sent" yoki "delivered". */
 +    static void report(Context ctx, String id, boolean ok, String error, String stage, String info) {
 +        Prefs p = new Prefs(ctx);
++        p.smsOutDone(id);  // natija keldi (yoki aniqlandi)
 +        try {
 +            p.addPendingReport(new JSONObject().put("id", id).put("ok", ok).put("error", error == null ? "" : error)
 +                    .put("stage", stage).put("info", info == null ? "" : info));
@@ -3331,6 +3480,85 @@ index 0000000..3706b84
 +    @Override
 +    public boolean onStopJob(JobParameters params) {
 +        return true;
++    }
++}
+diff --git a/app/src/main/java/uz/codial/calls/Tick.java b/app/src/main/java/uz/codial/calls/Tick.java
+new file mode 100644
+index 0000000..361dc33
+--- /dev/null
++++ b/app/src/main/java/uz/codial/calls/Tick.java
+@@ -0,0 +1,73 @@
++package uz.codial.calls;
++
++import android.app.AlarmManager;
++import android.app.PendingIntent;
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.os.Build;
++import android.os.PowerManager;
++import android.os.SystemClock;
++import android.util.Log;
++
++import java.util.Calendar;
++import java.util.concurrent.ExecutorService;
++import java.util.concurrent.Executors;
++import java.util.concurrent.atomic.AtomicBoolean;
++
++/**
++ * Uyg'otuvchi budilnik (6.8). {@link CallService} dagi taymer (Handler) ekran o'chib, protsessor uxlaganda to'xtaydi: 17–26.12.2026 da telefon
++ * ish vaqtida ham 15–60 daqiqadan ERP bilan aloqasiz qolgan va SMS navbatda turib qolgan. Budilnik telefonni uyg'otadi, kerakli ishni qiladi va
++ * darhol qo'yib yuboradi: 8:00–21:00 da har 2 daqiqada, tunda har 15 daqiqada. Xizmatni MIUI o'chirgan bo'lsa — qayta yoqadi.
++ */
++public class Tick extends BroadcastReceiver {
++    private static final long DAY_MS = 2 * 60_000L;
++    private static final long NIGHT_MS = 15 * 60_000L;
++    private static final long FULL_MS = 10 * 60_000L;       // qo'ng'iroqlar jurnali, kelgan SMS, yozuvlar va yozuvchi nazorati
++    private static final long LOCK_MS = 3 * 60_000L;        // ish cho'zilsa ham protsessor bundan uzoq ushlab turilmaydi
++    private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
++    private static final AtomicBoolean BUSY = new AtomicBoolean(false);
++    private static volatile long lastFull;
++
++    static void schedule(Context ctx) {
++        AlarmManager am = ctx.getSystemService(AlarmManager.class);
++        if (am == null) return;
++        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
++        long at = SystemClock.elapsedRealtime() + (h >= 8 && h < 21 ? DAY_MS : NIGHT_MS);
++        PendingIntent pi = PendingIntent.getBroadcast(ctx, 7002, new Intent(ctx, Tick.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
++        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
++        else am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
++    }
++
++    @Override
++    public void onReceive(Context ctx, Intent intent) {
++        Context app = ctx.getApplicationContext();
++        schedule(app);  // avval keyingisi: ish yiqilsa ham zanjir uzilmasin
++        if (!new Prefs(app).paired()) return;
++        if (!CallService.alive()) CallService.start(app);
++        if (!BUSY.compareAndSet(false, true)) return;
++        PowerManager.WakeLock lock = app.getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "codial:tick");
++        lock.acquire(LOCK_MS);
++        EXEC.execute(() -> {
++            try {
++                work(app);
++            } catch (RuntimeException e) {
++                Log.w("CodialTick", "Navbatdagi ish bajarilmadi", e);
++            } finally {
++                BUSY.set(false);
++                if (lock.isHeld()) lock.release();
++            }
++        });
++    }
++
++    private static void work(Context app) {
++        SmsSender.run(app);
++        long now = SystemClock.elapsedRealtime();
++        if (lastFull != 0 && now - lastFull < FULL_MS) return;
++        lastFull = now;
++        CallSync.run(app);
++        SmsInbox.run(app);
++        Recordings.run(app);
++        RecorderWatch.checkBlocking(app);
 +    }
 +}
 diff --git a/app/src/main/java/uz/codial/calls/UnlockActivity.java b/app/src/main/java/uz/codial/calls/UnlockActivity.java
