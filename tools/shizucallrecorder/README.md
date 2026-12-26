@@ -37,6 +37,18 @@ Telefonda tekshirish: yozuvchi jurnali (`logging_enabled`, `/data/data/uz.codial
 ## 6.3 — bitta ikonka (2026-12-15)
 Telefonda bitta ilovaning ikkita ikonkasi turardi: «Codial qo'ng'iroqlar» (sozlash/ulash ekrani, `MainActivity`) va «Codial telefon» (terish oynasi, `DialerActivity`). Endi ikonka bitta — **Codial qo'ng'iroqlar** (`DialerActivity`). Sozlash ekraniga terish oynasidagi ⋮ → «Ilova sozlamalari» orqali kiriladi; ERP'ga ulanmagan bo'lsa (`MainActivity.needsSetup`) terish oynasi sozlashni o'zi ochadi. `MainActivity` endi `exported=false` (faqat ilova ichidan). Ish stolidagi eski ikonka yorlig'i yo'qoladi — kerak bo'lsa yangisini qo'ying.
 
+## 6.4–6.6 (2026-12-18)
+Terish ilovasida suhbat yozuvini tinglash (`phone/Playback.kt`, `PhoneData.kt`, `DialerScreens.kt`).
+
+## 6.7 — yuklash jim to'xtab qolmasin (2026-12-26)
+22.12 da «Papkani uzish» tugmasi `rec_tree` ni bo'shatgan va yozuvlar 4 kun ERP'ga yuklanmagan (telefonda to'liq turgan). Endi:
+- tugma yo'q; `Prefs.recTree()` bo'sh bo'lsa yozuvchining papkasini (`AppPreferences.getRecordingFolderUri`) qaytaradi; `recSetTree` qayta tanlanganda `rec_since` ni o'zgartirmaydi;
+- `Recordings.stuck` + `RecorderWatch.uploadCheck` (10 daqiqada bir): papka/ruxsat yo'q yoki yozuv 30 daqiqadan beri navbatda bo'lsa telefonda «Yozuvlar ERP'ga yuklanmayapti» bildirishnomasi;
+- `MAX_AGE_MS` 30 kun, `REC_DONE_MAX` 3000, `MAX_FILES` 20 000 — papka kattalashganda eski fayllar qayta yuklanmaydi va yangilari ro'yxatdan tushib qolmaydi;
+- `RootConnectionManager`: qo'ng'iroq tugagandagi odatiy uzilish jurnalda «kutilmaganda uzildi» deb yozilmaydi.
+
+Tashxis: telefonda `su -c 'cat /data/data/uz.codial.calls/shared_prefs/codial_calls.xml'` (`rec_tree`, `rec_since`, `rec_last_at`, `rec_error`).
+
 ## Tuzatishlar (nima uchun kerak bo'lgan)
 1. **Karnay/quloq almashganda yozuv uzilishi** (`ShellRecordingEngine.recoverCapture`): Android AudioRecord'ni uzadi va o'zi qayta ocholmaydi (`createRecord ... getInputForAttr -1`); oqim(lar) noldan qayta ochiladi. Ikkala oqim ham qayta ochiladi (Android tiklagani jim qaytaradi).
 2. **Ekran qulfi (swipe) yopiq turganda yozuv boshlanmasligi**: Android 11 da yozuv shell'ning «ko'rinadigan oynasi»ga tayanadi, qulf ustida u ko'rinmaydi (`recording not allowed for uid 2000`). `CallReceiver` jiringlash/javobda ekranni yoqadi va `UnlockActivity` bilan qulfni yechadi (+ to'liq ekranli bildirishnoma zaxirasi). `AudioRecordCapture`: urinish 25 × 200 ms.

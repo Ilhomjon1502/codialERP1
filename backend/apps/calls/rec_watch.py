@@ -58,7 +58,8 @@ def bad_calls(now):
 
 
 def text(items):
-    lines = ["⚠️ <b>Suhbat yozuvi to'liq emas</b>"]
+    missing = [c for c, best in items if not best]
+    lines = ["⚠️ <b>Suhbat yozuvi ERP'ga kelmadi</b>" if len(missing) == len(items) else "⚠️ <b>Suhbat yozuvi to'liq emas</b>"]
     for c, best in items[:MAX_LINES]:
         t = timezone.localtime(c.started_at).strftime("%H:%M")
         rec = f"yozuv {_mmss(best)}" if best else "yozuv yo'q"
@@ -66,10 +67,12 @@ def text(items):
     if len(items) > MAX_LINES:
         lines.append(f"… va yana {len(items) - MAX_LINES} ta")
     lines.append("")
-    lines.append("🔈 Eng ko'p sabab: qo'ng'iroq paytida <b>karnay tugmasini bosish</b> (yoqish yoki o'chirish) — shunda yozuv uziladi. "
-                 "Karnayni faqat qo'ng'iroq boshlanishidan oldin tanlang va gaplashish paytida tegmang.")
-    lines.append("Agar karnayga tegilmagan bo'lsa: telefon root qilingan bo'lsa — Magisk → «Superuser»da Codial'ga ruxsat borligini tekshiring; "
-                 "root bo'lmasa <b>Shizuku</b> ilovasini oching («Shizuku is running» bo'lishi kerak), o'chgan bo'lsa «Start via Wireless debugging» orqali qayta yoqing.")
+    # 22–26.12.2026: yozuvlar telefonda to'liq edi, faqat yuklanmagan (papka sozlamasi bo'shab qolgan) — eski matn esa karnayni ayblardi. Ikki holat alohida.
+    if missing:
+        lines.append("📤 <b>Yozuv kelmagan:</b> u telefonda turgan, lekin yuklanmagan bo'lishi mumkin. Qabul telefonida Codial qo'ng'iroqlar → ⋮ → «Ilova sozlamalari» → "
+                     "<b>«Yozuvlarni hozir yuklash»</b>ni bosing, internet borligini tekshiring. Telefondagi yozuv o'chmaydi, keyin ham yuklanadi.")
+    if len(missing) < len(items):
+        lines.append("✂️ <b>Yozuv qisqa:</b> suhbat o'rtasida uzilgan. Telefonda Magisk → «Superuser»da Codial'ga ruxsat borligini tekshiring; takrorlansa dasturchiga ayting.")
     return "\n".join(lines)
 
 

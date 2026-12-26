@@ -338,8 +338,9 @@ def _ig_setup(api, paired, media, kind="Instagram", received_min=-30, name="r.m4
 
 
 @pytest.fixture
-def founder(make_user):
-    """Botga ulangan Asoschi — audio shu chatga boradi (2026-11-30)."""
+def founder(make_user, settings):
+    """Botga ulangan Asoschi — audio shu chatga boradi (2026-11-30). 2026-12-26 dan standart o'chiq, bu testlar yoqilgan holatni tekshiradi."""
+    settings.IG_CALLS_AUDIO = True
     from apps.notifications.models import TelegramLink
 
     def connect(chat=-100777):
@@ -407,7 +408,8 @@ def test_ig_audio_counts_contacts_and_skips_other_leads(api, paired, media, foun
     assert ig_audio.tick(_ig_now(), sender=lambda *a: pytest.fail("yuborilmasligi kerak")) == 0
 
 
-def test_ig_audio_goes_only_to_active_linked_founder(api, paired, media, make_user):
+def test_ig_audio_goes_only_to_active_linked_founder(api, paired, media, make_user, settings):
+    settings.IG_CALLS_AUDIO = True
     from apps.accounts.models import User
     from apps.calls import ig_audio
     from apps.notifications.models import TelegramLink
@@ -558,7 +560,8 @@ def test_rec_watch_alerts_when_recording_missing_or_cut_short(watch):
     assert watch["tick"](8) == 0   # suhbat tugaganiga 5 daqiqa ham bo'lmadi: telefon yuklashga ulgurmagan bo'lishi mumkin
     assert watch["tick"](11) == 1
     m = watch["outbox"]().get()
-    assert "5:00" in m.text and "yozuv yo'q" in m.text and "Shizuku" in m.text and "4567" in m.text
+    assert "5:00" in m.text and "yozuv yo'q" in m.text and "4567" in m.text
+    assert "ERP'ga kelmadi" in m.text and "Yozuvlarni hozir yuklash" in m.text and "karnay" not in m.text  # yozuv telefonda bo'lishi mumkin — sabab to'g'ri aytiladi
     assert watch["tick"](12) == 0 and watch["outbox"]().count() == 1  # har qo'ng'iroq haqida bir marta
 
 

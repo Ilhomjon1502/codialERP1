@@ -50,7 +50,7 @@ Kunlik hisobot — cron 19:00 (`daily_report`; ko'rib chiqish: `daily_report --p
 
 ## Asoschi: qisqa kunlik hisobot (2026-10-25)
 
-**Asoschi** roli bor xodim saytda **hamma bo'limni va hamma filialni ko'radi** (faqat ko'rish: hech narsani o'zgartira olmaydi), Telegram botga esa faqat har kuni 19:00 da **qisqa hisobot** keladi — boshqa hech qanday xabar (tasdiq, yangi lid, topshiriq, SMS muammosi va h.k.) bormaydi.
+**Asoschi** roli bor xodim saytda **hamma bo'limni va hamma filialni ko'radi** (faqat ko'rish: hech narsani o'zgartira olmaydi), Telegram botga esa faqat har kuni 19:00 da **qisqa hisobot** va unga qo'shimcha bitta **qo'ng'iroqlar xulosasi** (2026-12-26; `suhbat_yozuvi.md`) keladi — boshqa hech qanday xabar (tasdiq, yangi lid, topshiriq, SMS muammosi va h.k.) bormaydi.
 Hisobotda: to'lovlar, faol shartnomalar (kurslar bo'yicha), lidlar (bugun yangi, ochiq, jami, bugun holati o'zgarganlar), qo'ng'iroqlar (bitta qator), xarajatlar, davomat, g'azna qoldiqlari. **Tizim auditi, lid va qo'ng'iroq tafsilotlari yo'q.** Bosh menejerning to'liq hisoboti o'zgarmagan.
 
 - Rolni faqat Admin tayinlaydi (Sozlamalar → Foydalanuvchilar). Saytga kirish uchun pochta va parol kerak (parol havolasi pochtaga boradi); pochtasiz asoschi faqat botdan hisobot oladi.

@@ -16,7 +16,7 @@ Telefonda endi **Shizuku** va **Codial qo'ng'iroqlar** (yozuvchi shu ilovaning i
 ## Sozlash (bir marta)
 
 1. Telefonda yozuvchi ilovani o'rnating va unda yozuvlar papkasini ko'rsating (masalan «Yozuvlar»).
-2. «Codial qo'ng'iroqlar» ilovasini 1.4 ga yangilang → **4. Suhbat yozuvlari → «Yozuvlar papkasini tanlash»** → shu papkani tanlang. Tanlangan paytdan keyingi fayllargina yuklanadi (eski fayllar to'kilmaydi).
+2. «Codial qo'ng'iroqlar» ilovasini 1.4 ga yangilang → **4. Suhbat yozuvlari → «Yozuvlar papkasini tanlash»** → shu papkani tanlang. Tanlangan paytdan keyingi fayllargina yuklanadi (eski fayllar to'kilmaydi). **6.7 dan bu qadam shart emas:** papka tanlanmagan bo'lsa yozuvchining o'z papkasi olinadi.
 3. Sinov: bitta qo'ng'iroq qiling, tugagach 1–2 daqiqa kuting yoki «Yozuvlarni hozir yuklash»ni bosing. ERP'da qatorda «▶ Yozuv» chiqadi.
 
 Android 11 da Shizuku usuli **cheklangan**: yozish paytida ekran qulfsiz bo'lishi kerak, Shizuku telefon o'chib yonganda qo'lda qayta ishga tushiriladi (Wi-Fi va «Simsiz tuzatish» orqali). Ish telefonida ekran qulfini o'chirib qo'yish tavsiya etiladi.
@@ -37,7 +37,13 @@ Telefon yuborgan **har bir** yozuv serverda saqlanadi va shu yerda ko'rinadi —
 
 Moslash fayl nomidagi **yozuv boshlangan vaqt** bo'yicha (yozuvchi ilova uni yozadi): raqam ma'lum bo'lsa shu raqamning eng yaqin qo'ng'irog'iga; raqam yo'q (yashirin) kiruvchida javob berilgan kiruvchi qo'ng'iroqqa. Davomiylikka tayanilmaydi: jurnaldagi «suhbat» javobdan keyin hisoblanadi, yozuv esa jiringlashni ham o'z ichiga oladi.
 
-## Instagram/Facebook lidlari audiosi — Asoschiga
+## Asoschiga — kunlik bitta xulosa (2026-12-26)
+
+Asoschiga har bir suhbat yozuvi va uning izohi **yuborilmaydi**. 19:00 dan keyin kunlik hisobotga qo'shimcha **bitta xabar** boradi — «Qo'ng'iroqlar xulosasi»: nechta suhbat bo'ldi va tahlil qilindi, sotuv suhbatlarining nechtasida keyingi qadam kelishildi, Instagram/Facebook lidlari bilan nechta suhbat, xodimlar bo'yicha o'rtacha ball, kuchli va zaif tomon, mijozlar e'tirozlari, oxirida bir jumlalik xulosa va nimaga e'tibor kerakligi. Mijoz ismi, raqami va audio yo'q. Tahlil qilingan suhbat bo'lmagan kuni xabar bormaydi. Bosh menejerga audio va izohlar avvalgidek keladi. Kod: `apps/calls/coach.py` (`founder_text`).
+
+## Instagram/Facebook lidlari audiosi — Asoschiga (2026-12-26 dan o'chiq)
+
+> Standart **o'chiq**. Qaytarish: `deploy/.env` da `IG_CALLS_AUDIO=1`. Quyidagisi yoqilgan holat uchun.
 
 Instagram yoki Facebook lidi (Instagram/sayt lidlari navbatidagi) bilan **gaplashilgan** qo'ng'iroq yozuvi ERP'ga tushgach, bot uni **Asoschiga** shaxsiy xabar qilib yuboradi (ovozli xabar sifatida, shu yerning o'zida tinglanadi; 2026-11-30 gacha «Mardon aka ustoz Codialda» guruhiga borgan). Audio tagidagi izohda:
 
@@ -47,11 +53,13 @@ Instagram yoki Facebook lidi (Instagram/sayt lidlari navbatidagi) bilan **gaplas
 - 🆕 **Lid tushgan** sana va vaqt;
 - 📞 **Qo'ng'iroq** vaqti, yo'nalishi va suhbat davomiyligi.
 
-Qoidalar: faqat suhbat davomiyligi 0 dan katta qo'ng'iroqlar; lid qo'ng'irodan oldin tushgan bo'lishi kerak; har yozuv bir marta; yozuv yuklangach ~1 daqiqada yuboriladi. Sayt lidlari (Instagram/Facebook emas) va bazadagi oddiy lidlar yuborilmaydi. Asoschi xodimlar botiga ulangan bo'lishi kerak; o'chirish — `IG_CALLS_AUDIO=0` (`deploy/.env`). Kod: `apps/calls/ig_audio.py`, bot har daqiqada tekshiradi.
+Qoidalar: faqat suhbat davomiyligi 0 dan katta qo'ng'iroqlar; lid qo'ng'irodan oldin tushgan bo'lishi kerak; har yozuv bir marta; yozuv yuklangach ~1 daqiqada yuboriladi. Sayt lidlari (Instagram/Facebook emas) va bazadagi oddiy lidlar yuborilmaydi. Asoschi xodimlar botiga ulangan bo'lishi kerak; yoqish — `IG_CALLS_AUDIO=1` (`deploy/.env`). Kod: `apps/calls/ig_audio.py`, bot har daqiqada tekshiradi.
 
 ## Yozuv uzilsa — avtomatik ogohlantirish (2026-11-20)
 
-Shizuku o'chib qolsa, yozuv suhbat o'rtasida uziladi yoki fayl bo'sh chiqadi. Gaplashilgan (15 soniyadan uzun) qo'ng'iroq tugaganidan 5 daqiqa o'tgach yozuv yo'q bo'lsa yoki suhbatdan sezilarli qisqa bo'lsa (15% yoki kamida 8 soniya), Administrator, Administrator+Hisobchi va Bosh menejerga Telegram xabari keladi: qaysi qo'ng'iroq, suhbat va yozuv davomiyligi, Shizuku'ni qayta yoqish ko'rsatmasi. Har qo'ng'iroq haqida bir marta; ketma-ket xatolar 10 daqiqada bitta xabarga jamlanadi. Xodim bu xabarni Telegram oynasida o'chira oladi («Suhbat yozuvi to'liq emas»). Kod: `apps/calls/rec_watch.py`.
+Xabar ikki holatni ajratadi (2026-12-26): **yozuv kelmagan** — u telefonda turgan, lekin yuklanmagan bo'lishi mumkin (Codial qo'ng'iroqlar → ⋮ → «Ilova sozlamalari» → «Yozuvlarni hozir yuklash»); **yozuv qisqa** — suhbat o'rtasida uzilgan (Magisk → «Superuser» ruxsati). Ilova 6.7 yozuv 30 daqiqadan ortiq yuklanmay tursa telefonning o'zida ham bildirishnoma chiqaradi.
+
+Gaplashilgan (15 soniyadan uzun) qo'ng'iroq tugaganidan 5 daqiqa o'tgach yozuv yo'q bo'lsa yoki suhbatdan sezilarli qisqa bo'lsa (15% yoki kamida 8 soniya), Administrator, Administrator+Hisobchi va Bosh menejerga Telegram xabari keladi: qaysi qo'ng'iroq, suhbat va yozuv davomiyligi, nima qilish kerakligi. Har qo'ng'iroq haqida bir marta; ketma-ket xatolar 10 daqiqada bitta xabarga jamlanadi. Xodim bu xabarni Telegram oynasida o'chira oladi («Suhbat yozuvi to'liq emas»). Kod: `apps/calls/rec_watch.py`.
 
 ## Yozuvchi o'chsa — darhol ogohlantirish (2026-11-26, ilova 4.1)
 

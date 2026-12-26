@@ -296,3 +296,10 @@
 
 - «Boshqa» tanlansa izoh majburiy. Izoh alohida maydonda (`Contract.stop_note`): umumiy «Izoh» ishlatilsa, avvaldan yozilgan boshqa gap talabni bajargandek o'tib ketardi.
 - Izoh shartnoma sahifasi, Excel, 19:00 hisoboti, Telegram xabari va ovozli buyruqda sabab bilan birga ko'rinadi.
+
+## 2026-12-26 — Suhbat yozuvlari yuklanmay qolgani (ilova 6.7) va Asoschiga bitta xulosa
+
+- **Nima bo'lgan:** 22.12.2026 16:37 dan 26.12 gacha 78 ta suhbat yozuvi ERP'ga tushmagan. Yozuvlar telefonda to'liq edi: ilova sozlamalaridagi «Papkani uzish» tugmasi bosilib, yuklash papkasi bo'shab qolgan; tugma tasdiq so'ramagan, ilova ham xato ko'rsatmagan. Root va yozuvchining o'zi ishlab turgan.
+- **Ilova 6.7:** tugma olib tashlandi; papka tanlanmagan bo'lsa yozuvchining o'z papkasi olinadi; papka qayta tanlansa oradagi yuklanmagan yozuvlar tashlab ketilmaydi; yozuv 30 daqiqadan ortiq yuklanmasa telefonda bildirishnoma; 30 kundan eski fayllar qayta ko'rilmaydi (yuklanganlar ro'yxati 1500 dan oshganda eskilari qayta-qayta yuklanib qolardi).
+- **Bot xabari:** «yozuv kelmagan» va «yozuv qisqa» alohida, har birining o'z yo'riqnomasi bilan (avval hamma holatda karnay tugmasi ayblanardi).
+- **Asoschi (buyurtmachi qarori):** har bir yozuv shart emas — kunlik hisobotga qo'shimcha bitta «Qo'ng'iroqlar xulosasi» boradi (`coach.founder_text`), audio va izohlar faqat Bosh menejerga. Instagram/Facebook audiolarini bittalab yuborish standart o'chiq (`IG_CALLS_AUDIO=1` qaytaradi).

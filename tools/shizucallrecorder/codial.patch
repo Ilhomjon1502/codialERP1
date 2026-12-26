@@ -1,5 +1,5 @@
 diff --git a/app/build.gradle.kts b/app/build.gradle.kts
-index 989f531..855216a 100644
+index 989f531..cf74455 100644
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
 @@ -61,12 +61,12 @@ android {
@@ -13,8 +13,8 @@ index 989f531..855216a 100644
          // Keep theses two values hard-coded here and update them per version. (To keep F-Droid compatibility since their parser is very basic)
 -        versionCode = 20
 -        versionName = "2.0.0"
-+        versionCode = 63
-+        versionName = "6.3-root"
++        versionCode = 67
++        versionName = "6.7-root"
      }
      signingConfigs {
          // Signing config for CI environments.
@@ -259,10 +259,10 @@ index b2d27fe..e1e4039 100644
      fun setIgnoreContactsModeOutgoing(mode: IgnoreContactsMode) = setString(Key.IGNORE_CONTACTS_MODE_OUTGOING, mode.key)
 diff --git a/app/src/main/java/com/kitsumed/shizucallrecorder/integrations/root/RootConnectionManager.kt b/app/src/main/java/com/kitsumed/shizucallrecorder/integrations/root/RootConnectionManager.kt
 new file mode 100644
-index 0000000..c2d2b74
+index 0000000..87abbf2
 --- /dev/null
 +++ b/app/src/main/java/com/kitsumed/shizucallrecorder/integrations/root/RootConnectionManager.kt
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,87 @@
 +/*
 + * Codial (2026-12-08): ShizuCallRecorder yozuvchisi Shizuku o'rniga root (Magisk) orqali — libsu RootService.
 + * Shizuku bilan bir xil IShellService (AIDL) ishlatiladi: yozish kodi o'zgarmaydi, faqat uni ishga tushirish usuli boshqa.
@@ -324,7 +324,12 @@ index 0000000..c2d2b74
 +                }
 +
 +                override fun onServiceDisconnected(name: ComponentName?) {
-+                    synchronized(connections) { connections.remove(this) }
++                    // unbind() ro'yxatni avval bo'shatadi: ro'yxatda yo'q bo'lsa — o'zimiz uzganmiz (qo'ng'iroq tugadi), nosozlik emas
++                    val unexpected = synchronized(connections) { connections.remove(this) }
++                    if (!unexpected && !cont.isActive) {
++                        AppLogger.d("Root yozuvchi xizmati yopildi")
++                        return
++                    }
 +                    AppLogger.w("Root yozuvchi xizmati uzildi")
 +                    if (cont.isActive) cont.resumeWithException(IllegalStateException("Root yozuvchi xizmati uzildi")) else onBinderDied()
 +                }
@@ -1776,10 +1781,10 @@ index 0000000..8faffca
 +}
 diff --git a/app/src/main/java/uz/codial/calls/MainActivity.java b/app/src/main/java/uz/codial/calls/MainActivity.java
 new file mode 100644
-index 0000000..8a852d7
+index 0000000..2d63c7b
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/MainActivity.java
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,392 @@
 +package uz.codial.calls;
 +
 +import android.Manifest;
@@ -1908,15 +1913,12 @@ index 0000000..8a852d7
 +        root.addView(button("Shizuku ilovasini ochish", v -> openShizuku()));
 +
 +        root.addView(header("4. Suhbat yozuvlari"));
-+        root.addView(text("Yozuvchi ilova (masalan ShizuCallRecorder) suhbatlarni shu telefonda alohida papkaga saqlasin. "
-+                + "Papkani shu yerda tanlang — undagi yangi audio fayllar har qo'ng'iroqdan keyin ERP'ga yuklanadi va mos qo'ng'iroqqa biriktiriladi. "
++        root.addView(text("Suhbat yozuvlari har qo'ng'iroqdan keyin ERP'ga o'zi yuklanadi va mos qo'ng'iroqqa biriktiriladi. "
++                + "Odatda hech narsa tanlash shart emas: yozuvchi saqlaydigan papka olinadi. Boshqa papka kerak bo'lsa — shu yerda tanlang. "
 +                + "Papka tanlashda «Yangi papka» yarating (masalan «Yozuvlar»); Download yoki xotira ildizini Android ruxsat bermaydi.", 13));
 +        root.addView(button("Yozuvlar papkasini tanlash", v -> pickRecordingsFolder()));
 +        root.addView(button("Yozuvlarni hozir yuklash", v -> uploadRecordingsNow()));
-+        root.addView(button("Papkani uzish", v -> {
-+            prefs.recSetTree(null);
-+            refresh();
-+        }));
++        // «Papkani uzish» tugmasi 6.7 da olib tashlandi: bir bosishda, tasdiqsiz yuklashni o'chirib qo'yardi
 +    }
 +
 +    private void becomeDialer() {
@@ -2034,7 +2036,7 @@ index 0000000..8a852d7
 +            return;
 +        }
 +        prefs.recSetTree(tree);
-+        toast("Papka tanlandi. Bundan keyingi yozuvlar yuklanadi");
++        toast("Papka tanlandi. Yuklanmagan yozuvlar ERP'ga yuboriladi");
 +        CallService.start(this);
 +        refresh();
 +    }
@@ -2202,10 +2204,10 @@ index 0000000..df04ad2
 +}
 diff --git a/app/src/main/java/uz/codial/calls/Prefs.java b/app/src/main/java/uz/codial/calls/Prefs.java
 new file mode 100644
-index 0000000..e24ff0a
+index 0000000..4e5a625
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/Prefs.java
-@@ -0,0 +1,206 @@
+@@ -0,0 +1,214 @@
 +package uz.codial.calls;
 +
 +import android.content.Context;
@@ -2220,8 +2222,10 @@ index 0000000..e24ff0a
 +    static final String DEFAULT_SERVER = "https://erp.codialinfo.uz";
 +
 +    private final SharedPreferences sp;
++    private final Context app;
 +
 +    Prefs(Context ctx) {
++        app = ctx.getApplicationContext();
 +        sp = ctx.getApplicationContext().getSharedPreferences("codial_calls", Context.MODE_PRIVATE);
 +    }
 +
@@ -2356,23 +2360,29 @@ index 0000000..e24ff0a
 +    }
 +
 +    // ---------- Suhbat yozuvlari (1.4) ----------
-+    private static final int REC_DONE_MAX = 1500;
++    private static final int REC_DONE_MAX = 3000;  // Recordings.MAX_AGE_MS ichidagi yozuvlardan ko'p bo'lsin, aks holda eskilari qayta-qayta yuklanadi
 +
-+    /** Yozuvchi ilova fayl saqlaydigan papka (Android «Papka tanlash» natijasi) yoki null. */
++    /**
++     * ERP'ga yuklanadigan papka. Alohida tanlanmagan bo'lsa — yozuvchining o'zi saqlaydigan papka (6.7): 22.12.2026 da bu sozlama bitta tugma
++     * bilan bo'shab qolgan, yozuvlar telefonda to'planib, 4 kun ERP'ga yuklanmagan edi. null — yozuvchi papkasi ham yo'q.
++     */
 +    android.net.Uri recTree() {
 +        String s = sp.getString("rec_tree", "");
-+        return s.isEmpty() ? null : android.net.Uri.parse(s);
++        if (!s.isEmpty()) return android.net.Uri.parse(s);
++        return new com.kitsumed.shizucallrecorder.data.AppPreferences(app).getRecordingFolderUri();
 +    }
 +
-+    /** Papka tanlangan paytdan keyingi yozuvlargina yuklanadi (eski fayllar ERP'ga to'kilmasin). */
++    /** Papka birinchi marta tanlangan paytdan keyingi yozuvlargina yuklanadi (eski fayllar ERP'ga to'kilmasin). */
 +    long recSince() { return sp.getLong("rec_since", 0); }
 +    int recUploaded() { return sp.getInt("rec_uploaded", 0); }
 +    long recLastAt() { return sp.getLong("rec_last_at", 0); }
 +    String recLastError() { return sp.getString("rec_error", ""); }
 +
++    /** Qayta tanlanganda `rec_since` o'zgarmaydi (6.7): oradagi yuklanmagan yozuvlar yo'qolmasin, yuklanganlari `rec_done` va serverda aniqlanadi. */
 +    void recSetTree(android.net.Uri tree) {
-+        sp.edit().putString("rec_tree", tree == null ? "" : tree.toString()).putLong("rec_since", System.currentTimeMillis())
-+                .putString("rec_error", "").apply();
++        SharedPreferences.Editor e = sp.edit().putString("rec_tree", tree.toString()).putString("rec_error", "");
++        if (recSince() == 0) e.putLong("rec_since", System.currentTimeMillis());
++        e.apply();
 +    }
 +
 +    void recError(String why) {
@@ -2414,10 +2424,10 @@ index 0000000..e24ff0a
 +}
 diff --git a/app/src/main/java/uz/codial/calls/RecorderWatch.java b/app/src/main/java/uz/codial/calls/RecorderWatch.java
 new file mode 100644
-index 0000000..552a8ef
+index 0000000..c810ebd
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/RecorderWatch.java
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,149 @@
 +package uz.codial.calls;
 +
 +import android.app.Notification;
@@ -2446,6 +2456,9 @@ index 0000000..552a8ef
 +    private static final String MAGISK = "com.topjohnwu.magisk";
 +    private static final String CHANNEL = "recorder_alert";
 +    private static final int NOTIFICATION_ID = 41;
++    private static final int UPLOAD_NOTIFICATION_ID = 42;
++    private static final long UPLOAD_REPEAT_MS = 30 * 60_000L;
++    private static final long UPLOAD_CHECK_MS = 10 * 60_000L;
 +    private static final int CONFIRM = 2;                       // ketma-ket shuncha tekshiruvda ishlamasa — o'chgan (ilova endi ochilganda binder kechikadi)
 +    private static final long ALERT_REPEAT_MS = 5 * 60_000L;    // telefonda ovozli eslatma takrori
 +    private static final long REPORT_REPEAT_MS = 10 * 60_000L;  // ERP'ga holat takrori (o'zgarsa — darhol)
@@ -2453,6 +2466,8 @@ index 0000000..552a8ef
 +
 +    private static int downChecks;
 +    private static long lastAlert;
++    private static long lastUploadAlert;
++    private static long lastUploadCheck;
 +    private static volatile String reported = "";
 +    private static volatile long reportedAt;
 +
@@ -2462,8 +2477,11 @@ index 0000000..552a8ef
 +    static void check(Context ctx) {
 +        Context app = ctx.getApplicationContext();
 +        Prefs p = new Prefs(app);
-+        if (!p.paired() || p.recTree() == null) return;  // yozuv sozlanmagan
-+        EXEC.execute(() -> checkNow(app));
++        if (!p.paired()) return;
++        EXEC.execute(() -> {
++            uploadCheck(app, p);
++            if (p.recTree() != null) checkNow(app);  // papka yo'q bo'lsa yozuvchining o'zi ham ishlay olmaydi — uploadCheck xabar beradi
++        });
 +    }
 +
 +    /** Yozuvchi ishlay oladimi: Shizuku ishlayapti yoki root ruxsati bor (6.0). */
@@ -2494,6 +2512,35 @@ index 0000000..552a8ef
 +            lastAlert = now;
 +            alert(app, nm);
 +        }
++    }
++
++    /** 6.7: yozuvlar ERP'ga yuklanmayotgan bo'lsa (papka yoki unga ruxsat yo'q, yozuv 30 daqiqadan beri navbatda) — telefonda bildirishnoma. */
++    private static void uploadCheck(Context app, Prefs p) {
++        NotificationManager nm = app.getSystemService(NotificationManager.class);
++        long now = System.currentTimeMillis();
++        if (now - lastUploadCheck < UPLOAD_CHECK_MS) return;  // papkani har 30 soniyada qayta o'qimaymiz
++        lastUploadCheck = now;
++        String why = Recordings.stuck(app, p, now);
++        if (why == null) {
++            nm.cancel(UPLOAD_NOTIFICATION_ID);
++            lastUploadAlert = 0;
++            return;
++        }
++        int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
++        if (h < 8 || h >= 21 || now - lastUploadAlert < UPLOAD_REPEAT_MS) return;
++        lastUploadAlert = now;
++        NotificationChannel ch = new NotificationChannel(CHANNEL, "Yozuv ishlamayapti", NotificationManager.IMPORTANCE_HIGH);
++        ch.enableVibration(true);
++        nm.createNotificationChannel(ch);
++        PendingIntent tap = PendingIntent.getActivity(app, UPLOAD_NOTIFICATION_ID, new Intent(app, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
++        nm.notify(UPLOAD_NOTIFICATION_ID, new Notification.Builder(app, CHANNEL)
++                .setSmallIcon(android.R.drawable.stat_notify_error)
++                .setContentTitle("Yozuvlar ERP'ga yuklanmayapti")
++                .setContentText(why)
++                .setStyle(new Notification.BigTextStyle().bigText(why))
++                .setContentIntent(tap)
++                .setCategory(Notification.CATEGORY_ERROR)
++                .build());
 +    }
 +
 +    private static void report(Context ctx, String state, long now) {
@@ -2532,10 +2579,10 @@ index 0000000..552a8ef
 +}
 diff --git a/app/src/main/java/uz/codial/calls/Recordings.java b/app/src/main/java/uz/codial/calls/Recordings.java
 new file mode 100644
-index 0000000..ae73cf2
+index 0000000..309b157
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/Recordings.java
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,229 @@
 +package uz.codial.calls;
 +
 +import android.content.Context;
@@ -2567,7 +2614,9 @@ index 0000000..ae73cf2
 +    private static final ExecutorService EXEC = Executors.newSingleThreadExecutor();
 +    private static final long SETTLE_MS = 15_000L;          // fayl yopilishi uchun: oxirgi o'zgarishdan 15 soniya o'tgan bo'lsin
 +    private static final long GIVE_UP_MS = 3 * 86_400_000L; // mos qo'ng'iroq 3 kunda topilmasa — tashlanadi
-+    private static final int MAX_FILES = 3000;
++    private static final int MAX_FILES = 20_000;            // papka eskirsa ham yangi fayllar ro'yxatdan tushib qolmasin (3000 edi)
++    private static final long STUCK_MS = 30 * 60_000L;      // yozuv shuncha vaqt yuklanmay tursa — nosozlik
++    private static final long MAX_AGE_MS = 30 * 86_400_000L; // bundan eski fayllar ko'rilmaydi (yuklanganlar ro'yxati cheklangan)
 +    private static final int MAX_DEPTH = 3;
 +    private static final String[] EXT = {".m4a", ".aac", ".mp3", ".ogg", ".opus", ".oga", ".wav", ".amr", ".3gp", ".flac", ".mp4", ".webm"};
 +
@@ -2645,7 +2694,7 @@ index 0000000..ae73cf2
 +        int sent = 0;
 +        boolean failed = false;
 +        for (Item it : found) {
-+            if (it.modified < since || now - it.modified < SETTLE_MS) continue;
++            if (it.modified < since || now - it.modified < SETTLE_MS || now - it.modified > MAX_AGE_MS) continue;
 +            String sig = it.sig();
 +            if (p.recIsDone(sig)) continue;
 +            try {
@@ -2680,6 +2729,23 @@ index 0000000..ae73cf2
 +        }
 +        if (!failed && sent > 0) p.recError("");
 +        return failed ? -1 : sent;
++    }
++
++    /** Yozuvlar yuklanmay turgan bo'lsa sababi (odam tilida), hammasi joyida bo'lsa null. Fon oqimida chaqiriladi. */
++    static String stuck(Context ctx, Prefs p, long now) {
++        Uri tree = p.recTree();
++        if (tree == null) return "Yozuvlar papkasi tanlanmagan. Shu yerga bosing va «Yozuvlar papkasini tanlash»ni bosing.";
++        List<Item> found = new ArrayList<>();
++        try {
++            scan(ctx, tree, DocumentsContract.getTreeDocumentId(tree), 0, found);
++        } catch (RuntimeException e) {
++            return "Yozuvlar papkasini o'qib bo'lmadi. Shu yerga bosing va papkani qayta tanlang.";
++        }
++        int n = 0;
++        for (Item it : found) if (it.modified >= p.recSince() && now - it.modified > STUCK_MS && now - it.modified < MAX_AGE_MS && !p.recIsDone(it.sig())) n++;
++        if (n == 0) return null;
++        String err = p.recLastError();
++        return n + " ta yozuv navbatda turibdi. " + (err.isEmpty() ? "Internetni tekshiring" : err) + ". Shu yerga bosing → «Yozuvlarni hozir yuklash».";
 +    }
 +
 +    private static String upload(Context ctx, Prefs p, Item it, String sig) throws IOException {
@@ -3639,10 +3705,10 @@ index 0000000..9c9196c
 +}
 diff --git a/app/src/main/java/uz/codial/calls/phone/DialerScreens.kt b/app/src/main/java/uz/codial/calls/phone/DialerScreens.kt
 new file mode 100644
-index 0000000..05f0c01
+index 0000000..144b73f
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/phone/DialerScreens.kt
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,478 @@
 +package uz.codial.calls.phone
 +
 +import android.content.Intent
@@ -3680,6 +3746,8 @@ index 0000000..05f0c01
 +import androidx.compose.material.icons.filled.Close
 +import androidx.compose.material.icons.filled.ContentCopy
 +import androidx.compose.material.icons.filled.MoreVert
++import androidx.compose.material.icons.filled.PlayArrow
++import androidx.compose.material.icons.filled.Pause
 +import androidx.compose.material.icons.filled.Search
 +import androidx.compose.material3.Card
 +import androidx.compose.material3.CardDefaults
@@ -3689,9 +3757,11 @@ index 0000000..05f0c01
 +import androidx.compose.material3.HorizontalDivider
 +import androidx.compose.material3.Icon
 +import androidx.compose.material3.IconButton
++import androidx.compose.material3.Slider
 +import androidx.compose.material3.MaterialTheme
 +import androidx.compose.material3.Text
 +import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
 +import androidx.compose.runtime.LaunchedEffect
 +import androidx.compose.runtime.getValue
 +import androidx.compose.runtime.mutableStateOf
@@ -4015,6 +4085,34 @@ index 0000000..05f0c01
 +    }
 +}
 +
++private fun mmss(ms: Int) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
++
++/** Yozuvni surish chizig'i va vaqt (0:12 / 4:35). Surilganda o'rin darhol o'zgaradi, qo'yib yuborilganda yozuv shu joydan davom etadi. */
++@Composable
++private fun SeekBar() {
++    LaunchedEffect(Playback.playing) {
++        while (Playback.playing) {
++            Playback.tick()
++            delay(250)
++        }
++    }
++    var drag by remember { mutableStateOf<Float?>(null) }
++    val total = Playback.duration.coerceAtLeast(1)
++    val value = drag ?: (Playback.position.toFloat() / total).coerceIn(0f, 1f)
++    Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
++        Slider(
++            value = value,
++            onValueChange = { drag = it },
++            onValueChangeFinished = {
++                drag?.let { Playback.seekTo((it * total).toInt()) }
++                drag = null
++            },
++            modifier = Modifier.weight(1f),
++        )
++        Text("${mmss((value * total).toInt())} / ${mmss(total)}", color = Palette.muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
++    }
++}
++
 +/** Raqam sahifasi: kim (ERP kartasi), Qo'ng'iroq / SMS tugmalari va shu raqam bilan barcha qo'ng'iroqlar. */
 +@Composable
 +fun DetailScreen(number: String, calls: List<CallEntry>, book: Map<String, ContactEntry>, refresh: Int, onBack: () -> Unit) {
@@ -4025,6 +4123,9 @@ index 0000000..05f0c01
 +        card = Erp.card(ctx, number) ?: card
 +        loading = false
 +    }
++    var recs by remember(number) { mutableStateOf<List<Rec>>(emptyList()) }  // ERP'dagi yozuvli qo'ng'iroqlar (▶ tugma uchun)
++    LaunchedEffect(number, refresh) { recs = Erp.recordings(ctx, number) ?: recs }
++    DisposableEffect(number) { onDispose { Playback.stop() } }  // sahifadan chiqilsa ovoz to'xtaydi
 +    val key = numberKey(number)
 +    val history = remember(number, calls) { calls.filter { numberKey(it.number) == key } }
 +    val found = card?.optBoolean("found") == true
@@ -4061,14 +4162,26 @@ index 0000000..05f0c01
 +        item { Header(if (history.isEmpty()) "Bu raqam bilan qo'ng'iroq bo'lmagan" else "Qo'ng'iroqlar tarixi (${history.size})") }
 +        items(history) { e ->
 +            val (icon, color) = typeIcon(e.type)
-+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-+                Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-+                Spacer(Modifier.width(16.dp))
-+                Column(Modifier.weight(1f)) {
-+                    Text(typeName(e), fontSize = 15.sp)
-+                    Text("${dayLabel(e.date)}, ${clock(e.date)}", color = Palette.muted, fontSize = 13.sp)
++            val rec = recs.forCall(e)
++            val active = rec != null && Playback.current == rec.id  // shu yozuv yuklanyapti, o'ynayapti yoki pauzada
++            Column(Modifier.fillMaxWidth()) {
++                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = if (rec != null) 8.dp else 20.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically) {
++                    Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
++                    Spacer(Modifier.width(16.dp))
++                    Column(Modifier.weight(1f)) {
++                        Text(typeName(e), fontSize = 15.sp)
++                        Text("${dayLabel(e.date)}, ${clock(e.date)}" + (rec?.agent?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""), color = Palette.muted, fontSize = 13.sp)
++                    }
++                    Text(length(e.duration), color = Palette.muted, fontSize = 13.sp)
++                    if (rec != null) {
++                        IconButton(onClick = { Playback.toggle(ctx, rec.id, rec.seconds) }) {
++                            if (active && Playback.loading) Text("…", color = Palette.blue, fontSize = 22.sp)
++                            else if (active && Playback.playing) Icon(Icons.Filled.Pause, contentDescription = "Pauza", tint = Palette.blue)
++                            else Icon(Icons.Filled.PlayArrow, contentDescription = if (active) "Davom ettirish" else "Yozuvni eshitish", tint = Palette.blue)
++                        }
++                    }
 +                }
-+                Text(length(e.duration), color = Palette.muted, fontSize = 13.sp)
++                if (active && !Playback.loading) SeekBar()
 +            }
 +        }
 +        item { Spacer(Modifier.height(24.dp)) }
@@ -4076,10 +4189,10 @@ index 0000000..05f0c01
 +}
 diff --git a/app/src/main/java/uz/codial/calls/phone/InCallActivity.kt b/app/src/main/java/uz/codial/calls/phone/InCallActivity.kt
 new file mode 100644
-index 0000000..da2461b
+index 0000000..6416718
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/phone/InCallActivity.kt
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,369 @@
 +package uz.codial.calls.phone
 +
 +import android.app.KeyguardManager
@@ -4128,6 +4241,7 @@ index 0000000..da2461b
 +import androidx.compose.material.icons.filled.MicOff
 +import androidx.compose.material.icons.filled.Pause
 +import androidx.compose.material.icons.filled.SwapCalls
++import androidx.compose.material3.AlertDialog
 +import androidx.compose.material3.Button
 +import androidx.compose.material3.Card
 +import androidx.compose.material3.CardDefaults
@@ -4135,6 +4249,7 @@ index 0000000..da2461b
 +import androidx.compose.material3.MaterialTheme
 +import androidx.compose.material3.Surface
 +import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
 +import androidx.compose.runtime.Composable
 +import androidx.compose.runtime.LaunchedEffect
 +import androidx.compose.runtime.getValue
@@ -4213,6 +4328,51 @@ index 0000000..da2461b
 +        else if (!on && lock.isHeld) lock.release()
 +    }
 +
++    /** «Gaplashayotgan admin» qatori: ERP'da shu telefonning operatori; bosilsa — boshqa xodimni tanlash (qo'ng'iroq boshlangan paytdan hisoblanadi). */
++    @Composable
++    private fun Operator(call: Call, stamp: Int) {
++        LaunchedEffect(call) { Phone.loadOperator(this@InCallActivity) }  // raqami yashirin qo'ng'iroqda karta yo'q — operatorni alohida olamiz
++        val info = remember(stamp) { Phone.operatorInfo() }  // stamp o'zgarsa (server javobi keldi) qayta o'qiladi
++        val name = info?.optJSONObject("operator")?.optString("name").orEmpty()
++        val choices = info?.optJSONArray("choices")
++        var pick by remember { mutableStateOf(false) }
++        val unknown = info == null
++        Row(
++            Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp))
++                .background(MaterialTheme.colorScheme.surfaceContainer)
++                .clickable(enabled = !unknown) { pick = true }.padding(horizontal = 14.dp, vertical = 12.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            Text(
++                when {
++                    unknown -> "Gaplashayotgan admin: ma'lumot olinmoqda…"
++                    name.isEmpty() -> "Gaplashayotgan admin: TANLANG"
++                    else -> "Gaplashayotgan admin: $name"
++                },
++                color = if (name.isEmpty() && !unknown) Palette.red else Palette.text,
++                fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f),
++            )
++            if (!unknown) Text("O'zgartirish", color = Palette.orange, fontSize = 14.sp)
++        }
++        if (pick) AlertDialog(
++            onDismissRequest = { pick = false },
++            title = { Text("Kim gaplashyapti?") },
++            text = {
++                Column {
++                    if (choices == null || choices.length() == 0) Text("Xodimlar ro'yxati bo'sh. ERP'da xodim roli Administrator yoki Administrator+Hisobchi bo'lishi va filial biriktirilgan bo'lishi kerak.")
++                    if (choices != null) for (i in 0 until choices.length()) {
++                        val c = choices.optJSONObject(i) ?: continue
++                        TextButton(onClick = {
++                            Phone.setOperator(this@InCallActivity, c.optString("id"), call.details.creationTimeMillis)
++                            pick = false
++                        }) { Text(c.optString("name"), fontSize = 18.sp, fontWeight = if (c.optString("name") == name) FontWeight.Bold else FontWeight.Normal) }
++                    }
++                }
++            },
++            confirmButton = { TextButton(onClick = { pick = false }) { Text("Yopish") } },
++        )
++    }
++
 +    @Composable
 +    private fun Screen() {
 +        var second by remember { mutableIntStateOf(0) }
@@ -4259,6 +4419,7 @@ index 0000000..da2461b
 +                        }
 +                    }
 +                }
++                if (!keypad) Operator(call, stamp)
 +                Phone.other(call)?.let { other ->
 +                    val o = Phone.card(Phone.number(other))
 +                    val name = o?.optString("title").orEmpty().ifEmpty { prettyNumber(Phone.number(other)) }
@@ -4403,10 +4564,10 @@ index 0000000..da2461b
 +}
 diff --git a/app/src/main/java/uz/codial/calls/phone/Phone.java b/app/src/main/java/uz/codial/calls/phone/Phone.java
 new file mode 100644
-index 0000000..6294ef7
+index 0000000..6276fea
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/phone/Phone.java
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,136 @@
 +package uz.codial.calls.phone;
 +
 +import android.content.Context;
@@ -4414,6 +4575,7 @@ index 0000000..6294ef7
 +import android.os.Handler;
 +import android.os.Looper;
 +import android.telecom.Call;
++import android.widget.Toast;
 +
 +import org.json.JSONObject;
 +
@@ -4436,6 +4598,7 @@ index 0000000..6294ef7
 +    private static final Map<String, JSONObject> cards = new ConcurrentHashMap<>();
 +    private static final ExecutorService NET = Executors.newSingleThreadExecutor();
 +    private static final Handler UI = new Handler(Looper.getMainLooper());
++    private static volatile JSONObject operatorInfo;
 +
 +    private Phone() {}
 +
@@ -4483,13 +4646,59 @@ index 0000000..6294ef7
 +            try {
 +                PhoneAccess p = PhoneAccess.of(app);
 +                if (p.token.isEmpty()) return;
-+                cards.put(number, Api.request(p.server, "lookup/?phone=" + URLEncoder.encode(number, "UTF-8"), p.token, null));
++                JSONObject card = Api.request(p.server, "lookup/?phone=" + URLEncoder.encode(number, "UTF-8"), p.token, null);
++                cards.put(number, card);
++                rememberOperator(card);
 +            } catch (Exception e) {
 +                try {
 +                    cards.put(number, new JSONObject().put("badge", "Ma'lumot olinmadi (internet yoki server)"));
 +                } catch (Exception ignored) {
 +                    // JSON yaratilmadi — kartasiz davom etamiz
 +                }
++            }
++            changed();
++        });
++    }
++
++    /** Telefondagi joriy operator (ERP'da kim gaplashyapti) va tanlash ro'yxati: {operator: {id, name} | null, choices: [{id, name}]}. Qurilma uchun umumiy. */
++    static JSONObject operatorInfo() { return operatorInfo; }
++
++    private static void rememberOperator(JSONObject src) {
++        if (src == null || (!src.has("operator") && !src.has("choices"))) return;
++        try {
++            operatorInfo = new JSONObject().put("operator", src.opt("operator")).put("choices", src.opt("choices"));
++        } catch (Exception ignored) {
++            // eski ma'lumot qoladi
++        }
++    }
++
++    /** Raqami yashirin qo'ng'iroqda karta bo'lmaydi — operatorni alohida so'raymiz (har qo'ng'iroq boshida yangilanadi). */
++    static void loadOperator(Context ctx) {
++        Context app = ctx.getApplicationContext();
++        NET.execute(() -> {
++            try {
++                PhoneAccess p = PhoneAccess.of(app);
++                if (p.token.isEmpty()) return;
++                rememberOperator(Api.request(p.server, "operator/", p.token, null));
++            } catch (Exception ignored) {
++                // internet yo'q — oldingi ma'lumot ko'rinadi
++            }
++            changed();
++        });
++    }
++
++    /** Operatorni tanlash. `callStartMs` — shu qo'ng'iroq boshlangan vaqt: server tanlovni shu paytdan boshlab hisoblaydi (gaplashib bo'lgach tanlansa ham to'g'ri yoziladi). */
++    static void setOperator(Context ctx, String userId, long callStartMs) {
++        Context app = ctx.getApplicationContext();
++        NET.execute(() -> {
++            try {
++                PhoneAccess p = PhoneAccess.of(app);
++                if (p.token.isEmpty()) return;
++                JSONObject body = new JSONObject().put("user", userId == null ? JSONObject.NULL : userId);
++                if (callStartMs > 0) body.put("at", callStartMs);
++                rememberOperator(Api.request(p.server, "operator/", p.token, body));
++            } catch (Exception e) {
++                UI.post(() -> Toast.makeText(app, "Operator tanlanmadi (internet yoki server)", Toast.LENGTH_LONG).show());
 +            }
 +            changed();
 +        });
@@ -4532,10 +4741,10 @@ index 0000000..f7f6b03
 +}
 diff --git a/app/src/main/java/uz/codial/calls/phone/PhoneData.kt b/app/src/main/java/uz/codial/calls/phone/PhoneData.kt
 new file mode 100644
-index 0000000..3663baa
+index 0000000..ca46438
 --- /dev/null
 +++ b/app/src/main/java/uz/codial/calls/phone/PhoneData.kt
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,213 @@
 +package uz.codial.calls.phone
 +
 +import android.Manifest
@@ -4729,6 +4938,205 @@ index 0000000..3663baa
 +            else Api.request(p.server, "lookup/?phone=" + URLEncoder.encode(number, "UTF-8"), p.token, null)
 +        }.getOrNull()
 +    }
++
++    /** Shu raqam bilan yozuvi bor qo'ng'iroqlar (ERP). null — olinmadi (internet yoki server). */
++    suspend fun recordings(ctx: Context, number: String): List<Rec>? = withContext(Dispatchers.IO) {
++        runCatching {
++            val p = PhoneAccess.of(ctx)
++            if (p.token.isEmpty() || number.isEmpty()) return@runCatching null
++            val rows = Api.request(p.server, "history/?phone=" + URLEncoder.encode(number, "UTF-8"), p.token, null).getJSONArray("calls")
++            List(rows.length()) { i ->
++                val r = rows.getJSONObject(i)
++                Rec(r.getString("id"), r.getLong("at"), r.optLong("audio_duration"), r.optString("agent"))
++            }
++        }.getOrNull()
++    }
++}
++
++/** ERP'dagi yozuvli qo'ng'iroq: `at` — boshlangan vaqt (ms), telefon jurnalidagi sana bilan solishtiriladi. */
++data class Rec(val id: String, val at: Long, val seconds: Long, val agent: String)
++
++/** Jurnal qatoriga mos ERP yozuvi (vaqt farqi 2 soniyagacha). */
++fun List<Rec>.forCall(e: CallEntry): Rec? = firstOrNull { kotlin.math.abs(it.at - e.date) <= 2000 }
+diff --git a/app/src/main/java/uz/codial/calls/phone/Playback.kt b/app/src/main/java/uz/codial/calls/phone/Playback.kt
+new file mode 100644
+index 0000000..d8b5674
+--- /dev/null
++++ b/app/src/main/java/uz/codial/calls/phone/Playback.kt
+@@ -0,0 +1,174 @@
++package uz.codial.calls.phone
++
++import android.content.Context
++import android.media.AudioAttributes
++import android.media.MediaPlayer
++import android.os.Handler
++import android.os.Looper
++import android.widget.Toast
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import uz.codial.calls.PhoneAccess
++import java.io.File
++import java.net.HttpURLConnection
++import java.net.URL
++import java.util.concurrent.Executors
++
++/**
++ * Raqam sahifasidagi suhbat yozuvini eshitish: bir vaqtda bitta yozuv; pauza, davom ettirish va surish (seekbar) mumkin.
++ * Yozuv avval ERP'dan telefon keshiga yuklanadi (~1 MB), keyin mahalliy fayldan o'ynaydi: yozuvchi Ogg/Opus faylga uzunlik yozmaydi,
++ * oqim (HTTP) sifatida o'ynaganda Android uni «surib bo'lmaydi» deb rad etadi, mahalliy fayldan esa uzunlikni o'zi topadi.
++ */
++object Playback {
++    /** Tanlangan yozuv (ERP ID): yuklanayotgan, o'ynayotgan yoki pauzadagi. Tugagach yoki to'xtatilgach — null. */
++    var current by mutableStateOf<String?>(null)
++        private set
++    var loading by mutableStateOf(false)
++        private set
++    var playing by mutableStateOf(false)
++        private set
++
++    /** Joriy o'rin va umumiy uzunlik, millisoniya. */
++    var position by mutableIntStateOf(0)
++        private set
++    var duration by mutableIntStateOf(0)
++        private set
++    private var player: MediaPlayer? = null
++    private var generation = 0  // eskirgan yuklash natijasini tashlab yuborish uchun (boshqa yozuv tanlangan yoki to'xtatilgan)
++    private val NET = Executors.newSingleThreadExecutor()
++    private val UI = Handler(Looper.getMainLooper())
++    private const val KEEP_FILES = 30
++
++    /** ▶/⏸: shu yozuv tanlangan bo'lsa pauza yoki davom ettirish, aks holda boshidan boshlash. `seconds` — serverdagi yozuv uzunligi (o'ynatgich bilmasa). */
++    fun toggle(ctx: Context, id: String, seconds: Long) {
++        val mp = player
++        if (current == id) {
++            if (loading) {
++                stop()
++                return
++            }
++            if (mp != null) {
++                runCatching {
++                    if (mp.isPlaying) {
++                        mp.pause()
++                        playing = false
++                    } else {
++                        mp.start()
++                        playing = true
++                    }
++                }
++                return
++            }
++        }
++        start(ctx, id, seconds)
++    }
++
++    private fun start(ctx: Context, id: String, seconds: Long) {
++        stop()
++        val app = ctx.applicationContext
++        val access = PhoneAccess.of(app)
++        if (access.token.isEmpty()) {
++            toast(app, "Telefon ERP'ga ulanmagan")
++            return
++        }
++        val mine = ++generation
++        current = id
++        loading = true
++        duration = (seconds * 1000).toInt()
++        position = 0
++        NET.execute {
++            val file = runCatching { download(app, access.server, access.token, id) }.getOrNull()
++            UI.post {
++                if (generation != mine) return@post  // shu orada to'xtatilgan yoki boshqa yozuv tanlangan
++                if (file == null) {
++                    stop()
++                    toast(app, "Yozuvni yuklab bo'lmadi (internet yoki server)")
++                } else play(app, file, mine)
++            }
++        }
++    }
++
++    /** Yozuvni keshga yuklaydi (avval yuklangan bo'lsa qayta yuklamaydi) va eski fayllarni tozalaydi. */
++    private fun download(app: Context, server: String, token: String, id: String): File {
++        val dir = File(app.cacheDir, "rec").apply { mkdirs() }
++        val file = File(dir, "$id.audio")
++        if (file.exists() && file.length() > 0) {
++            file.setLastModified(System.currentTimeMillis())
++            return file
++        }
++        val tmp = File(dir, "$id.part")
++        val c = URL(server.trimEnd('/') + "/api/v1/calls/audio/" + id + "/").openConnection() as HttpURLConnection
++        c.connectTimeout = 15000
++        c.readTimeout = 60000
++        c.setRequestProperty("Authorization", "Device $token")
++        try {
++            if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
++            c.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
++        } finally {
++            c.disconnect()
++        }
++        if (!tmp.renameTo(file)) throw java.io.IOException("Faylni saqlab bo'lmadi")
++        dir.listFiles { f -> f.name.endsWith(".audio") }?.sortedByDescending { it.lastModified() }?.drop(KEEP_FILES)?.forEach { it.delete() }
++        return file
++    }
++
++    private fun play(app: Context, file: File, mine: Int) {
++        val mp = MediaPlayer()
++        player = mp
++        try {
++            mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
++            mp.setDataSource(file.absolutePath)
++            mp.setOnPreparedListener {
++                if (generation == mine && player === mp) {
++                    loading = false
++                    playing = true
++                    if (mp.duration > 0) duration = mp.duration
++                    mp.start()
++                }
++            }
++            mp.setOnCompletionListener { if (player === mp) stop() }
++            mp.setOnErrorListener { _, _, _ ->
++                if (player === mp) {
++                    stop()
++                    toast(app, "Yozuvni o'ynatib bo'lmadi")
++                }
++                true
++            }
++            mp.prepareAsync()
++        } catch (e: Exception) {
++            stop()
++            toast(app, "Yozuvni o'ynatib bo'lmadi")
++        }
++    }
++
++    /** Surish: yozuvni shu joyga (ms) o'tkazadi. Pauzada bo'lsa pauzada qoladi. */
++    fun seekTo(ms: Int) {
++        val mp = player ?: return
++        if (loading) return
++        val to = ms.coerceIn(0, duration.coerceAtLeast(1))
++        runCatching { mp.seekTo(to.toLong(), MediaPlayer.SEEK_CLOSEST) }
++        position = to
++    }
++
++    /** O'ynayotganda joriy o'rinni yangilaydi (ekran har chorak soniyada chaqiradi). */
++    fun tick() {
++        val mp = player ?: return
++        if (loading) return
++        runCatching { position = mp.currentPosition }
++    }
++
++    fun stop() {
++        generation++
++        val mp = player
++        player = null
++        current = null
++        loading = false
++        playing = false
++        position = 0
++        runCatching { mp?.release() }
++    }
++
++    private fun toast(ctx: Context, text: String) = Toast.makeText(ctx.applicationContext, text, Toast.LENGTH_LONG).show()
 +}
 diff --git a/app/src/main/java/uz/codial/calls/phone/RecState.java b/app/src/main/java/uz/codial/calls/phone/RecState.java
 new file mode 100644

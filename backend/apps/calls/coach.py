@@ -1,6 +1,7 @@
 """Qo'ng'iroq tahlili natijalarini Telegram'ga yuborish (buyurtmachi so'rovi 2026-12-17).
 
-1. `digest()` — har kuni 19:00 (cron: `call_coach --send`): Bosh menejer va Asoschiga qisqa xulosa, keyin sotuv qo'ng'iroqlarining audiosi va har biriga izoh
+1. `digest()` — har kuni 19:00 (cron: `call_coach --send`): Bosh menejerga qisqa xulosa, keyin sotuv qo'ng'iroqlarining audiosi va har biriga izoh.
+   Asoschiga — audiosiz, BITTA umumiy xulosa (`founder_text`, buyurtmachi qarori 2026-12-26). Bosh menejerdagi izoh
    (ball, kuchli tomon, yaxshilash, tayyor jumla, qizil bayroqlar). Bu SINOV davri: Gemini qanchalik yaxshi tahlil qilishini ko'rish uchun xodimlarga hali
    yuborilmaydi. Xulosada Gemini sifati ham chiqadi (iqtiboslar tasdiqlangan ulushi, qamrov) — buyurtmachi shu bilan baholaydi.
 2. `agent_checks()` — suhbatda eshitilgan ism qo'ng'iroqdagi operatordan farq qilsa, Bosh menejerga audio + tugmalar («✅ Robiya» / «❌ Oyjamol qolsin»).
@@ -20,7 +21,7 @@ from apps.core.roles import RoleCode
 from apps.notifications import services as tg
 from apps.notifications.models import TelegramLink
 
-from . import analysis, claims, verify
+from . import analysis, claims, ig_audio, verify
 from .models import CallAnalysis, CallRecord
 from .services import audio_ext
 
@@ -33,7 +34,7 @@ DIGEST_AT = (19, 0)       # kunlik xulosa shu vaqtdan boshlab, kuniga BIR marta 
 
 def recipients(roles=(RoleCode.BOSH_MENEJER, RoleCode.ASOSCHI)):
     """Botga ulangan faol xodimlar: [(user, chat_id)]."""
-    links = TelegramLink.objects.filter(chat_id__isnull=False, user__employment_status=User.Employment.ACTIVE, user__role__code__in=roles).select_related("user")
+    links = TelegramLink.objects.filter(chat_id__isnull=False, user__employment_status=User.Employment.ACTIVE, user__role__code__in=roles).select_related("user__role")
     return [(lk.user, lk.chat_id) for lk in links]
 
 
@@ -204,6 +205,85 @@ def summary_text(day, rows, queued):
     return "\n".join(lines)[:4000]
 
 
+OBJECTIONS = {"price": "narx qimmat", "think": "o'ylab ko'raman", "not_needed": "kerak emas", "no_money": "puli yo'q", "competitor": "boshqa markaz",
+              "trust": "ishonchsizlik", "not_today": "bugun emas", "discount": "chegirma so'radi", "other": "boshqa"}
+GOOD, FAIR = 75, 55       # o'rtacha ball: shundan yuqori — yaxshi, shundan past — e'tibor kerak
+
+
+def _criteria_rank(sales):
+    """Mezonlar bo'yicha o'rtacha natija (%), kuchlisidan zaifiga: [(nomi, foiz)]. Baholab bo'lmagan mezonlar hisobga olinmaydi."""
+    total = {}
+    for a in sales:
+        for c in (a.result or {}).get("criteria", []):
+            if c.get("status") != "not_assessable" and c.get("max"):
+                got = total.setdefault(c["label"], [0, 0])
+                got[0], got[1] = got[0] + c["score"], got[1] + c["max"]
+    return sorted(((label, round(s * 100 / m)) for label, (s, m) in total.items()), key=lambda x: -x[1])
+
+
+def founder_text(day, rows):
+    """Asoschiga kunlik hisobotga qo'shimcha bitta xulosa: qo'ng'iroqlar qanday o'tdi, nima yaxshi, nimaga e'tibor kerak. Audio, mijoz ismi va raqami yo'q."""
+    start = timezone.make_aware(datetime.datetime.combine(day, datetime.time.min))
+    talked = CallRecord.objects.filter(started_at__gte=start, started_at__lt=start + datetime.timedelta(days=1), duration__gt=0, is_deleted=False,
+                                       direction__in=(CallRecord.Direction.INCOMING, CallRecord.Direction.OUTGOING)).count()
+    older = sum(1 for a in rows if timezone.localdate(a.call.started_at) < day)
+    sales = [a for a in rows if a.is_sales]
+    scores = [a.score for a in sales if a.score is not None]
+    avg = round(sum(scores) / len(scores)) if scores else None
+    agreed = sum(1 for a in sales if (a.result or {}).get("next_step", {}).get("agreed"))
+    rank = _criteria_rank(sales)
+    flags = sum(len((a.result or {}).get("red_flags", [])) for a in rows)
+    cl = verify.counts([c for a in rows for c in _items(a)])
+    broken = cl["warn"] + cl["missing"]
+
+    lines = [f"📞 <b>Qo'ng'iroqlar xulosasi — {day:%d.%m.%Y}</b>",
+             f"Bugun {talked} ta suhbat bo'ldi. Tahlil qilindi: {len(rows)} ta" + (f" (shundan {older} tasi oldingi kunlardan)" if older else "")
+             + f", sotuv suhbati — {len(sales)} ta."]
+    if sales:
+        lines.append(f"➡️ Keyingi qadam kelishildi: {agreed}/{len(sales)} ta sotuv suhbatida.")
+    ig = sum(1 for a in rows if ig_audio.find_inbox(a.call))
+    if ig:
+        lines.append(f"📲 Instagram/Facebook lidlari bilan: {ig} ta suhbat.")
+    by = {}
+    for a in sales:
+        by.setdefault(_agent(a.call), []).append(a.score)
+    if by:
+        lines.append("")
+        lines.append("<b>Xodimlar</b>")
+        for name, got in sorted(by.items(), key=lambda x: -len(x[1])):
+            ok = [s for s in got if s is not None]
+            lines.append(f"• {name}: {len(got)} ta sotuv suhbati" + (f", o'rtacha {round(sum(ok) / len(ok))}/100" if ok else ""))
+    if len(rank) > 1:
+        lines.append("")
+        lines.append(f"💪 Kuchli tomon: {escape(rank[0][0])} ({rank[0][1]}%)")
+        lines.append(f"🔧 Zaif tomon: {escape(rank[-1][0])} ({rank[-1][1]}%)")
+    obj = {}
+    for a in sales:
+        for o in (a.result or {}).get("objections", []):
+            label = OBJECTIONS.get(o.get("label"), OBJECTIONS["other"])
+            obj[label] = obj.get(label, 0) + 1
+    if obj:
+        top = sorted(obj.items(), key=lambda x: -x[1])[:3]
+        lines.append("🗣 Mijozlar e'tirozi: " + ", ".join(f"{k} ({v})" for k, v in top))
+
+    todo = []
+    if broken:
+        todo.append(f"{broken} ta va'da tizimga yozilmagan yoki farq qiladi")
+    if flags:
+        todo.append(f"{flags} ta suhbatni tinglab tekshirish kerak (qizil bayroq)")
+    if sales and agreed * 2 < len(sales):
+        todo.append("suhbatlarning ko'pi aniq keyingi qadamsiz tugagan")
+    if rank and rank[-1][1] < FAIR:
+        todo.append(f"«{escape(rank[-1][0])}» ustida ishlash kerak")
+    if avg is None:
+        verdict = "sotuv suhbati baholanmadi" if sales else "bugun sotuv suhbati bo'lmadi"
+    else:
+        verdict = ("suhbatlar yaxshi o'tdi" if avg >= GOOD else "suhbatlar o'rtacha o'tdi" if avg >= FAIR else "suhbatlar sifati past, e'tibor kerak") + f" (o'rtacha {avg}/100)"
+    lines += ["", f"<b>Xulosa:</b> {verdict}." + (" E'tibor: " + "; ".join(todo) + "." if todo else " Jiddiy muammo topilmadi."),
+              "<i>Ballarni sun'iy intellekt qo'ygan. Har bir suhbat tafsiloti Bosh menejerda.</i>"]
+    return "\n".join(lines)[:4000]
+
+
 def _send_audio(call, chat, caption):
     with call.audio.open("rb") as f:
         data = f.read()
@@ -247,7 +327,18 @@ def digest(day=None, now=None, send_audio=None, send_text=None, dry=False):
         log.warning("Qo'ng'iroq tahlili: botga ulangan Bosh menejer/Asoschi yo'q")
         return 0, []
     delivered = 0
-    for _user, chat in people or [(None, 0)]:
+    for user, chat in people or [(None, 0)]:
+        if user is not None and user.role.code == RoleCode.ASOSCHI:  # asoschiga har bir yozuv emas — bitta xulosa (2026-12-26)
+            text = founder_text(day, rows)
+            out.append(text)
+            if dry:
+                continue
+            try:
+                send_text(chat, text)
+                delivered += 1
+            except Exception:  # noqa: BLE001 — bitta qabul qiluvchi xatosi boshqasiga xalaqit bermasin
+                log.exception("Qo'ng'iroqlar xulosasi Asoschiga yuborilmadi")
+            continue
         summary = summary_text(day, rows, queued)
         out += [summary] + ([problems] if problems else [])
         if dry:

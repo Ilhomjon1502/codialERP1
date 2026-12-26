@@ -1,7 +1,8 @@
 """Instagram/Facebook lidlari bilan gaplashilgan qo'ng'iroq audiolari — Asoschiga (2026-11-18; 2026-11-30 gacha «Mardon aka ustoz Codialda» guruhiga borgan).
 
 Qabul telefonidagi suhbat yozuvi ERP'ga tushgach (`attach_recording`), agar shu raqam Instagram/Facebook lidlar navbatidagi (`crm.InboxLead`)
-lidniki bo'lsa va lid qo'ng'iroqdan oldin tushgan bo'lsa, bot yozuvni botga ulangan faol Asoschining shaxsiy chatiga yuboradi (o'chirish — `IG_CALLS_AUDIO=0`).
+lidniki bo'lsa va lid qo'ng'iroqdan oldin tushgan bo'lsa, bot yozuvni botga ulangan faol Asoschining shaxsiy chatiga yuboradi.
+**2026-12-26 dan standart o'chiq** (buyurtmachi: har bir yozuv shart emas) — Asoschiga kunlik bitta xulosa boradi (`coach.founder_text`). Qaytarish — `IG_CALLS_AUDIO=1`.
 Izohda: lid kimligi, kurs, shu lid bilan
 nechanchi bog'lanish, lid tushgan sana va vaqt, qo'ng'iroq vaqti va davomiyligi. Faqat gaplashilgan (davomiyligi > 0) qo'ng'iroqlar; har yozuv bir marta.
 `run_bot` har daqiqada `tick()` ni chaqiradi (yozuv Telegram'ga saytdan emas, bot jarayonidan ketadi — sayt kutib qolmaydi).
